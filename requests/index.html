@@ -43,6 +43,12 @@ input[type=date]{min-height:40px;font:inherit;padding:0 10px;border-radius:10px;
 .ck span{width:28px;height:28px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center;color:#fff;font-weight:700}
 .it.on .ck span{background:var(--ok);border-color:var(--ok)}
 .x{white-space:pre-wrap;overflow-wrap:anywhere;padding-top:9px}.x b{color:var(--acc)}
+.cats{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+.cat{flex:none;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:transparent;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.cat[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.tag{font-weight:700;color:var(--ink);background:var(--bg);border-radius:6px;padding:0 7px}
+details.rules{margin-top:12px;font-size:14px}details.rules summary{cursor:pointer;color:var(--mute);min-height:32px}
+details.rules textarea{width:100%;min-height:180px;font:14px/1.6 inherit;padding:10px;border:1px solid var(--line);border-radius:10px;margin-top:6px}
 .s{grid-column:2/4;font-size:13px;color:var(--mute);display:flex;gap:4px 12px;flex-wrap:wrap}
 .del{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;min-height:44px;cursor:pointer;white-space:nowrap}
 .empty{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--mute);margin-top:14px}
@@ -65,9 +71,15 @@ input[type=date]{min-height:40px;font:inherit;padding:0 10px;border-radius:10px;
       <label class="tg"><input type="checkbox" id="showSkip"> 제외한 항목 보기</label>
       <button class="btn sm" id="links">담당자 링크 전체 복사</button>
     </div>
+    <details class="rules"><summary>분류 키워드 편집</summary>
+      <p style="margin:6px 0 0;color:var(--mute)">한 줄에 "분류: 키워드, 키워드" 형식. 위에서부터 먼저 맞는 분류가 붙고, 아무것도 안 맞으면 "기타"입니다. 띄어쓰기는 무시하고 비교합니다. 저장하면 모든 사람 화면에 바로 적용돼요.</p>
+      <textarea id="rules" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:6px"><button class="btn sm pri" id="rulesSave">키워드 저장</button><button class="btn sm" id="rulesReset">기본값으로</button></div>
+    </details>
   </section>
 
   <nav class="chips" id="chips" aria-label="담당자"></nav>
+  <nav class="cats" id="cats" aria-label="분류"></nav>
   <div class="who" id="who"></div>
   <div id="list"></div>
 </div>
@@ -152,9 +164,25 @@ if(params.get('admin')==='0')ls.set('kc.admin','0');
 let isMgr=ls.get('kc.admin')==='1';
 let sel=fixed||ls.get('kc.who')||'',items=new Map(),start=null;
 let openOnly=ls.get('kc.open')==='1';
+let catSel=ls.get('kc.cat')||'';
+const DEFAULT_RULES=`송장/취소: 송장폐기, 송장 폐기, 송장취소, 취소건, 취소, 폐기
+출고: 출고, 동봉, 미출고, 발송, 합포, 출하, 택배
+실측: 무게, 측정, 사이즈, 치수, 실측, 크기, 부피
+재고 확인: 재고, 수량, 몇개, 남았, 있나요, 있는지, 몇 박스
+반품/교환: 반품, 교환, 회수, 재발송
+입고: 입고, 입하, 컨테이너, 하차
+확인 요청: 확인 부탁, 확인해, 확인 가능, 되는지, 체크 부탁, 사진`;
+let rulesText=DEFAULT_RULES,rules=[];
+const parseRules=s=>s.split('\n').map(l=>{const i=l.search(/[:：]/);return i>0?{cat:l.slice(0,i).trim(),kw:l.slice(i+1).split(',').map(k=>k.replace(/\s+/g,'')).filter(Boolean)}:null}).filter(r=>r&&r.cat&&r.kw.length);
+rules=parseRules(rulesText);
+const TAGRE=new RegExp('@[^\\s@]+(?:\\s[^\\s@]+){0,2}?\\s?'+TITLE,'g');
+const bodyOf=x=>{let b=x.text;[x.who].forEach(w=>{b=b.split('@'+w).join(' ')});return b.replace(TAGRE,' ').replace(/@\S+/g,' ').trim()};
+const classify=x=>{const b=bodyOf(x).replace(/\s+/g,'');for(const r of rules)if(r.kw.some(k=>b.includes(k)))return r.cat;return '기타'};
+const isAnswer=x=>{const b=bodyOf(x);return b.length>0&&b.length<=30&&!/[?？]|부탁|주세요|해주|가능|할까|바랍니다|요청/.test(b)&&/^(네|넵|넹|넴|예|알겠|확인했|확인 했|확인하겠|확인할게|확인해볼게|감사|ㅇㅋ|오케이|ok|수고|넵넵)/i.test(b)};
 $('#admin').hidden=!isMgr;$('#login').hidden=true;$('#logout').hidden=!isMgr;$('#logout').textContent='관리 모드 끄기';
 $('#logout').onclick=()=>{ls.set('kc.admin','0');location.href=location.pathname};
 const loadT=setTimeout(()=>setStatus('서버 응답이 늦습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'),10000);
+onValue(ref(db,ROOT+'/settings/rules'),s=>{rulesText=s.val()||DEFAULT_RULES;rules=parseRules(rulesText);if(document.activeElement!==$('#rules'))$('#rules').value=rulesText;render()},()=>{});
 onValue(ref(db,ROOT+'/settings/start'),s=>{start=s.val()||null;$('#start').value=start||TODAY;render()},()=>{});
 onValue(query(ref(db,ROOT+'/items'),orderByKey(),startAt(back(90))),s=>{
   clearTimeout(loadT);const v=s.val()||{};items=new Map();
@@ -170,17 +198,22 @@ function render(){
   if(!fixed&&sel&&!people.includes(sel))sel='';
   $('#chips').hidden=!!fixed;
   $('#chips').innerHTML=[['','전체'],...people.map(n=>[n,n])].map(([k,l])=>{const c=openN(k);return `<button class="chip" data-who="${esc(k)}" aria-pressed="${k===sel}">${esc(l)}<span class="n${c?'':' z'}">${c}</span></button>`}).join('');
+  all.forEach(x=>x.cat=classify(x));
+  const catBase=live.filter(x=>(!sel||x.who===sel)&&(!openOnly||!x.done));
+  const catNames=[...rules.map(r=>r.cat),'기타'].filter((c,i,a)=>a.indexOf(c)===i&&catBase.some(x=>x.cat===c));
+  if(catSel&&!catNames.includes(catSel))catSel='';
+  $('#cats').innerHTML=catNames.length>1||catSel?[['','전체 분류'],...catNames.map(c=>[c,c])].map(([k,l])=>`<button class="cat" data-cat="${esc(k)}" aria-pressed="${k===catSel}">${esc(l)} ${k?catBase.filter(x=>x.cat===k).length:catBase.length}</button>`).join(''):'';
   const mineAll=live.filter(x=>!sel||x.who===sel),dn=mineAll.filter(x=>x.done).length;
   $('#title').textContent=sel?sel+' 요청':'창고 요청 체크리스트';
   $('#who').innerHTML=`<h2>${sel?'내 요청':'전체 담당자'}</h2><div class="meter"><i style="width:${mineAll.length?Math.round(dn/mineAll.length*100):0}%"></i></div><span class="cnt">완료 ${dn} / ${mineAll.length}</span><label class="tg"><input type="checkbox" id="oo"${openOnly?' checked':''}> 미완료만</label>${isMgr&&sel?'<button class="btn sm" id="lk">이 담당자 링크 복사</button>':''}${fixed?'':''}`;
-  const shown=all.filter(x=>(!sel||x.who===sel)&&(ss||!x.skip)&&(!openOnly||!x.done||x.skip));
+  const shown=all.filter(x=>(!sel||x.who===sel)&&(!catSel||x.cat===catSel)&&(ss||!x.skip)&&(!openOnly||!x.done||x.skip));
   const days=[...new Set(shown.map(x=>x.date))].sort().reverse();
   if(!days.length){$('#list').innerHTML=`<div class="empty">${live.length?(openOnly?'미완료 요청이 없습니다. 수고하셨어요!':'조건에 맞는 요청이 없습니다.'):'아직 등록된 요청이 없습니다.'}</div>`;return}
   $('#list').innerHTML=days.map(d=>{
     const l=shown.filter(x=>x.date===d).sort((a,b)=>(!!a.skip-!!b.skip)||(!!a.done-!!b.done)||a.time.localeCompare(b.time));
     const da=live.filter(x=>x.date===d&&(!sel||x.who===sel)),dd=da.filter(x=>x.done).length,left=da.length-dd;
     return `<div class="day"><h3>${fmtDay(d)}${d===TODAY?' · 오늘':''}</h3><span class="c${left&&d<TODAY?' warn':''}">완료 ${dd} / ${da.length}${left&&d<TODAY?' · 미처리 '+left+'건':''}</span></div>`+
-    l.map(x=>`<article class="it${x.done?' on':''}${x.skip?' sk':''}" data-id="${esc(x.id)}">${x.skip?'<span></span>':`<button class="ck" data-a="ck" aria-label="${x.done?'완료 취소':'완료 체크'}"><span>${x.done?'✓':''}</span></button>`}<div class="x">${esc(x.text).replace(new RegExp('@'+reEsc(esc(x.who)),'g'),m=>'<b>'+m+'</b>')}</div>${isMgr?`<button class="del" data-a="sk">${x.skip?'되돌리기':'제외'}</button>`:'<span></span>'}<div class="s">${sel?'':`<span>→ ${esc(x.who)}</span>`}<span>${esc(x.time)} · 요청 ${esc(x.sender)}</span>${x.room?`<span>${esc(x.room)}</span>`:''}${x.done&&x.doneAt?`<span>✓ ${esc(x.doneAt.slice(5).replace('-','/'))}${x.doneBy?' '+esc(x.doneBy):''}</span>`:''}</div></article>`).join('')}).join('');
+    l.map(x=>`<article class="it${x.done?' on':''}${x.skip?' sk':''}" data-id="${esc(x.id)}">${x.skip?'<span></span>':`<button class="ck" data-a="ck" aria-label="${x.done?'완료 취소':'완료 체크'}"><span>${x.done?'✓':''}</span></button>`}<div class="x">${esc(x.text).replace(new RegExp('@'+reEsc(esc(x.who)),'g'),m=>'<b>'+m+'</b>')}</div>${isMgr?`<button class="del" data-a="sk">${x.skip?'되돌리기':'제외'}</button>`:'<span></span>'}<div class="s"><span class="tag">${esc(x.cat)}</span>${x.auto&&x.skip?'<span>자동 제외(답변)</span>':''}${sel?'':`<span>→ ${esc(x.who)}</span>`}<span>${esc(x.time)} · 요청 ${esc(x.sender)}</span>${x.room?`<span>${esc(x.room)}</span>`:''}${x.done&&x.doneAt?`<span>✓ ${esc(x.doneAt.slice(5).replace('-','/'))}${x.doneBy?' '+esc(x.doneBy):''}</span>`:''}</div></article>`).join('')}).join('');
 }
 const linkOf=n=>location.origin+location.pathname+'?who='+encodeURIComponent(n);
 async function copy(t){try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('복사했습니다. 카톡에 붙여 넣으세요.')}
@@ -189,10 +222,13 @@ $('#who').addEventListener('change',e=>{if(e.target.id==='oo'){openOnly=e.target
 $('#who').addEventListener('click',e=>{if(e.target.id==='lk')copy(`[요청 체크리스트] ${sel}\n처리한 요청은 아래 링크에서 체크해 주세요.\n${linkOf(sel)}`)});
 $('#links').onclick=()=>{const ps=[...new Set([...items.values()].filter(x=>!x.skip).map(x=>x.who))].sort((a,b)=>a.localeCompare(b,'ko'));copy('[요청 체크리스트 링크]\n'+ps.map(n=>`${n}\n${linkOf(n)}`).join('\n\n'))};
 $('#showSkip').onchange=render;
+$('#cats').addEventListener('click',e=>{const b=e.target.closest('.cat');if(!b)return;catSel=b.dataset.cat;ls.set('kc.cat',catSel);render()});
+$('#rulesSave').onclick=async()=>{const v=$('#rules').value.trim();if(!parseRules(v).length){toast('형식을 확인해 주세요. 예) 출고: 출고, 동봉');return}try{await set(ref(db,ROOT+'/settings/rules'),v);toast('분류 키워드를 저장했습니다')}catch(e){toast('저장하지 못했습니다')}};
+$('#rulesReset').onclick=()=>{$('#rules').value=DEFAULT_RULES;toast('기본값을 불러왔습니다. 저장을 눌러야 적용돼요')};
 $('#list').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const id=b.closest('.it').dataset.id,x=items.get(id);if(!x)return;
   const r=ref(db,ROOT+'/items/'+x.date+'/'+id);
   try{if(b.dataset.a==='ck')await update(r,x.done?{done:false,doneAt:null,doneBy:null}:{done:true,doneAt:stamp(),doneBy:sel||(isMgr?'관리자':'')});
-  else if(isMgr)await update(r,{skip:!x.skip})}catch(err){toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.')}});
+  else if(isMgr)await update(r,{skip:!x.skip,auto:false})}catch(err){toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.')}});
 $('#start').onchange=async e=>{if(!isMgr||!e.target.value)return;try{await set(ref(db,ROOT+'/settings/start'),e.target.value);toast(fmtDay(e.target.value)+'부터 보여줍니다')}catch(err){toast('저장하지 못했습니다')}};
 
 async function readFiles(files){
@@ -208,8 +244,8 @@ async function readFiles(files){
     if(!start)await set(ref(db,ROOT+'/settings/start'),TODAY);
     const nw=[],seen=new Set();
     for(const x of found){if(x.date<st)continue;const id=hid([x.date,x.time,x.sender,x.who,x.text].join('|'));if(items.has(id)||seen.has(id))continue;seen.add(id);nw.push([id,x])}
-    for(let i=0;i<nw.length;i+=300){const fan={};for(const[id,x]of nw.slice(i,i+300))fan['items/'+x.date+'/'+id]={time:x.time,sender:x.sender,who:x.who,text:x.text.slice(0,5000),room:x.room,done:false,skip:false};await update(ref(db,ROOT),fan)}
-    toast(`메시지 ${count}개 확인 · 새 요청 ${nw.length}건 등록`)
+    for(let i=0;i<nw.length;i+=300){const fan={};for(const[id,x]of nw.slice(i,i+300)){const ans=isAnswer(x);fan['items/'+x.date+'/'+id]={time:x.time,sender:x.sender,who:x.who,text:x.text.slice(0,5000),room:x.room,done:false,skip:ans,auto:ans}};await update(ref(db,ROOT),fan)}
+    {const a=nw.filter(([,x])=>isAnswer(x)).length;toast(`메시지 ${count}개 확인 · 새 요청 ${nw.length-a}건 등록`+(a?` (답변 ${a}건 자동 제외)`:''))}
   }catch(err){toast('등록하지 못했습니다. 인터넷 연결을 확인해 주세요.')}}
 const drop=$('#drop');
 ['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
