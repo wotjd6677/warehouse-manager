@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>창고 요청 체크리스트</title>
+<style>
+:root{--bg:#e9eaec;--card:#fff;--ink:#111214;--mute:#62666d;--line:#d3d5d9;--acc:#ff4f00;--accs:#fff1ea;--ok:#1d7a46}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,12px)}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.1;margin:0}
+#status{font-size:13px;color:var(--mute);margin:6px 0 0}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.sm{min-height:36px;font-size:14px;font-weight:500}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.panel[hidden],[hidden]{display:none!important}
+.drop{border:2px dashed #b9bcc2;border-radius:12px;padding:18px;text-align:center;color:var(--mute)}
+.drop.on{border-color:var(--acc);background:var(--accs)}
+.drop label{color:var(--acc);font-weight:700;cursor:pointer;text-decoration:underline}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute)}
+input[type=date]{min-height:40px;font:inherit;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 6px}
+.chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font:inherit;display:flex;gap:8px;align-items:center;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip .n{font-size:13px;font-weight:700;background:var(--acc);color:#fff;border-radius:99px;padding:0 8px}
+.chip .n.z{background:transparent;color:var(--mute);border:1px solid var(--line)}
+.who{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0}
+.who h2{margin:0;font-size:22px}
+.meter{flex:1 1 160px;max-width:300px;height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.cnt{font-size:14px;color:var(--mute);white-space:nowrap}
+.tg{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute);cursor:pointer}
+.day{margin:22px 0 4px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.day h3{margin:0;font-size:18px}
+.day .c{font-size:14px;color:var(--mute)}.day .c.warn{color:var(--acc);font-weight:600}
+.it{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 10px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:10px 12px 10px 6px;margin-top:8px}
+.it.on{border-left-color:var(--ok);opacity:.6}.it.on .x{text-decoration:line-through;text-decoration-color:var(--mute)}
+.it.sk{border-left-color:var(--line);opacity:.5}
+.ck{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;padding:0;cursor:pointer}
+.ck span{width:28px;height:28px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center;color:#fff;font-weight:700}
+.it.on .ck span{background:var(--ok);border-color:var(--ok)}
+.x{white-space:pre-wrap;overflow-wrap:anywhere;padding-top:9px}.x b{color:var(--acc)}
+.s{grid-column:2/4;font-size:13px;color:var(--mute);display:flex;gap:4px 12px;flex-wrap:wrap}
+.del{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;min-height:44px;cursor:pointer;white-space:nowrap}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--mute);margin-top:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90vw}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1 id="title">창고 요청 체크리스트</h1><p id="status">연결 중…</p></div>
+    <div><button class="btn sm" id="login" hidden></button><button class="btn sm" id="logout" hidden>로그아웃</button></div>
+  </div>
+
+  <section class="panel" id="admin" hidden>
+    <div class="drop" id="drop">카톡에서 내보낸 대화 파일(.txt, .csv)을 끌어다 놓거나 <label for="file">파일 선택</label> (여러 방 파일 한 번에 가능)
+      <input type="file" id="file" accept=".txt,.csv" multiple hidden></div>
+    <div class="row">
+      <span>기록 시작일 <input type="date" id="start"></span>
+      <label class="tg"><input type="checkbox" id="showSkip"> 제외한 항목 보기</label>
+      <button class="btn sm" id="links">담당자 링크 전체 복사</button>
+    </div>
+  </section>
+
+  <nav class="chips" id="chips" aria-label="담당자"></nav>
+  <div class="who" id="who"></div>
+  <div id="list"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, onValue, update, set, query, orderByKey, startAt } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+// 기존 warehouse-manager 프로젝트 재사용 — 요청 체크리스트 데이터는 requests/ 경로에만 저장
+const firebaseConfig = {
+  apiKey: "AIzaSyAYpkKy1UyFlYRK-dJBQ7z0D-4Zlp0u8TM",
+  authDomain: "warehouse-manager-6174e.firebaseapp.com",
+  databaseURL: "https://warehouse-manager-6174e-default-rtdb.firebaseio.com",
+  projectId: "warehouse-manager-6174e",
+  storageBucket: "warehouse-manager-6174e.firebasestorage.app",
+  messagingSenderId: "898278376972",
+  appId: "1:898278376972:web:e4f7268a7ce787e15c9029"
+};
+const ROOT='requests';
+
+const pad=n=>String(n).padStart(2,'0');
+const ymd=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d);
+const to24=(ap,h,m)=>pad((+h%12)+(/오후|PM/i.test(ap)?12:0))+':'+m;
+function csvRows(s){const rows=[];let r=[],f='',q=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c=='"'){if(s[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'){r.push(f);rows.push(r);r=[];f=''}else f+=c}if(f||r.length){r.push(f);rows.push(r)}return rows}
+function parseChat(raw){
+  const txt=raw.replace(/^\uFEFF/,'').replace(/\r/g,'');const msgs=[];
+  if(/^date,user,message/i.test(txt)){
+    for(const r of csvRows(txt).slice(1)){const m=(r[0]||'').match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);if(m&&r[1])msgs.push({date:ymd(m[1],m[2],m[3]),time:m[4]+':'+m[5],sender:r[1].trim(),text:r.slice(2).join(',')})}
+    return msgs}
+  const hdr=/^-*\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*\S*요일\s*-*$/;
+  const pc=/^\[(.+?)\]\s*\[(오전|오후)\s*(\d{1,2}):(\d{2})\]\s?(.*)$/;
+  const mob=/^(\d{4})(?:년\s*|\.\s*)(\d{1,2})(?:월\s*|\.\s*)(\d{1,2})(?:일|\.)?\s*(오전|오후)\s*(\d{1,2}):(\d{2})(?:,\s*(.+?)\s:\s(.*))?$/;
+  let cur=null,date=null;
+  for(const l of txt.split('\n')){let m;
+    if(m=l.match(hdr)){date=ymd(m[1],m[2],m[3]);cur=null;continue}
+    if(date&&(m=l.match(pc))){cur={date,time:to24(m[2],m[3],m[4]),sender:m[1].trim(),text:m[5]};msgs.push(cur);continue}
+    if(m=l.match(mob)){if(m[7]){cur={date:ymd(m[1],m[2],m[3]),time:to24(m[4],m[5],m[6]),sender:m[7].trim(),text:m[8]};msgs.push(cur)}else cur=null;continue}
+    if(cur)cur.text+='\n'+l}
+  msgs.forEach(x=>x.text=x.text.replace(/\s+$/,''));return msgs}
+const TITLE='(?:매니저|지원자|팀장|대리|과장|차장|부장|주임|사원|실장|대표|이사|님)';
+function mentions(text,known){const out=[];let i=-1;
+  while((i=text.indexOf('@',i+1))>=0){const rest=text.slice(i+1);let name=known.find(k=>rest.startsWith(k));
+    if(!name){const m=rest.match(new RegExp('^([^\\s@]+(?:\\s[^\\s@]+){0,2}?\\s?'+TITLE+')'))||rest.match(/^[^\s@,.!?()]+/);name=m&&(m[1]!==undefined?m[1]:m[0])}
+    if(name&&!out.includes(name.trim()))out.push(name.trim())}
+  return out}
+const GAP=3;
+const mins=m=>{const[y,mo,d]=m.date.split('-'),[h,mi]=m.time.split(':');return new Date(+y,mo-1,+d,+h,+mi).getTime()/60000};
+function group(msgs){
+  const known=[...new Set(msgs.map(m=>m.sender))].sort((a,b)=>b.length-a.length);
+  const tags=msgs.map(m=>mentions(m.text,known));const used=new Set(),found=[];
+  const strip=(t,ws)=>ws.reduce((s,w)=>s.split('@'+w).join(''),t).trim();
+  const near=(a,b)=>msgs[a].sender===msgs[b].sender&&!tags[a].length&&!used.has(a)&&Math.abs(mins(msgs[b])-mins(msgs[a]))<=GAP;
+  msgs.forEach((m,i)=>{if(!tags[i].length)return;
+    const before=[],after=[];let j=i-1;
+    while(j>=0&&near(j,j+1)){before.unshift(j);j--}
+    if(!strip(m.text,tags[i])&&!before.length){let k=i+1;while(k<msgs.length&&near(k,k-1)){after.push(k);k++}}
+    [...before,...after].forEach(x=>used.add(x));
+    const text=[...before.map(x=>msgs[x].text),m.text,...after.map(x=>msgs[x].text)].join('\n');
+    const first=msgs[before.length?before[0]:i];
+    for(const who of tags[i])found.push({date:first.date,time:first.time,sender:m.sender,who,text})});
+  return found}
+function hid(s){let a=0x811c9dc5,b=0x5bd1e995;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,0x5bd1e995)^(b>>>13)}return (a>>>0).toString(36)+(b>>>0).toString(36)}
+
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const now=new Date(),TODAY=ymd(now.getFullYear(),now.getMonth()+1,now.getDate());
+const back=n=>{const t=new Date(now);t.setDate(t.getDate()-n);return ymd(t.getFullYear(),t.getMonth()+1,t.getDate())};
+const WD='일월화수목금토';
+const fmtDay=d=>{const[y,m,dd]=d.split('-');return (+m)+'월 '+(+dd)+'일 ('+WD[new Date(+y,m-1,+dd).getDay()]+')'};
+const stamp=()=>{const d=new Date();return ymd(d.getFullYear(),d.getMonth()+1,d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2400)};
+const setStatus=t=>$('#status').textContent=t;
+
+const app=initializeApp(firebaseConfig);const db=getDatabase(app);
+const params=new URLSearchParams(location.search);
+const fixed=params.get('who');
+if(params.get('admin')==='1')ls.set('kc.admin','1');
+if(params.get('admin')==='0')ls.set('kc.admin','0');
+let isMgr=ls.get('kc.admin')==='1';
+let sel=fixed||ls.get('kc.who')||'',items=new Map(),start=null;
+let openOnly=ls.get('kc.open')==='1';
+$('#admin').hidden=!isMgr;$('#login').hidden=true;$('#logout').hidden=!isMgr;$('#logout').textContent='관리 모드 끄기';
+$('#logout').onclick=()=>{ls.set('kc.admin','0');location.href=location.pathname};
+const loadT=setTimeout(()=>setStatus('서버 응답이 늦습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'),10000);
+onValue(ref(db,ROOT+'/settings/start'),s=>{start=s.val()||null;$('#start').value=start||TODAY;render()},()=>{});
+onValue(query(ref(db,ROOT+'/items'),orderByKey(),startAt(back(90))),s=>{
+  clearTimeout(loadT);const v=s.val()||{};items=new Map();
+  for(const[d,day]of Object.entries(v))for(const[id,x]of Object.entries(day||{}))items.set(id,{id,...x,date:d});
+  setStatus(isMgr?'관리 모드 · 실시간 동기화 중':'실시간 동기화 중 · 다른 사람이 체크하면 바로 반영됩니다');render()},
+  e=>{clearTimeout(loadT);setStatus('목록을 불러오지 못했습니다. 새로고침해 주세요.')});
+
+function render(){
+  const st=start||TODAY,ss=$('#showSkip').checked&&isMgr;
+  const all=[...items.values()].filter(x=>x.date>=st),live=all.filter(x=>!x.skip);
+  const openN=n=>live.filter(x=>(!n||x.who===n)&&!x.done).length;
+  const people=[...new Set(live.map(x=>x.who))].sort((a,b)=>openN(b)-openN(a)||a.localeCompare(b,'ko'));
+  if(!fixed&&sel&&!people.includes(sel))sel='';
+  $('#chips').hidden=!!fixed;
+  $('#chips').innerHTML=[['','전체'],...people.map(n=>[n,n])].map(([k,l])=>{const c=openN(k);return `<button class="chip" data-who="${esc(k)}" aria-pressed="${k===sel}">${esc(l)}<span class="n${c?'':' z'}">${c}</span></button>`}).join('');
+  const mineAll=live.filter(x=>!sel||x.who===sel),dn=mineAll.filter(x=>x.done).length;
+  $('#title').textContent=sel?sel+' 요청':'창고 요청 체크리스트';
+  $('#who').innerHTML=`<h2>${sel?'내 요청':'전체 담당자'}</h2><div class="meter"><i style="width:${mineAll.length?Math.round(dn/mineAll.length*100):0}%"></i></div><span class="cnt">완료 ${dn} / ${mineAll.length}</span><label class="tg"><input type="checkbox" id="oo"${openOnly?' checked':''}> 미완료만</label>${isMgr&&sel?'<button class="btn sm" id="lk">이 담당자 링크 복사</button>':''}${fixed?'':''}`;
+  const shown=all.filter(x=>(!sel||x.who===sel)&&(ss||!x.skip)&&(!openOnly||!x.done||x.skip));
+  const days=[...new Set(shown.map(x=>x.date))].sort().reverse();
+  if(!days.length){$('#list').innerHTML=`<div class="empty">${live.length?(openOnly?'미완료 요청이 없습니다. 수고하셨어요!':'조건에 맞는 요청이 없습니다.'):'아직 등록된 요청이 없습니다.'}</div>`;return}
+  $('#list').innerHTML=days.map(d=>{
+    const l=shown.filter(x=>x.date===d).sort((a,b)=>(!!a.skip-!!b.skip)||(!!a.done-!!b.done)||a.time.localeCompare(b.time));
+    const da=live.filter(x=>x.date===d&&(!sel||x.who===sel)),dd=da.filter(x=>x.done).length,left=da.length-dd;
+    return `<div class="day"><h3>${fmtDay(d)}${d===TODAY?' · 오늘':''}</h3><span class="c${left&&d<TODAY?' warn':''}">완료 ${dd} / ${da.length}${left&&d<TODAY?' · 미처리 '+left+'건':''}</span></div>`+
+    l.map(x=>`<article class="it${x.done?' on':''}${x.skip?' sk':''}" data-id="${esc(x.id)}">${x.skip?'<span></span>':`<button class="ck" data-a="ck" aria-label="${x.done?'완료 취소':'완료 체크'}"><span>${x.done?'✓':''}</span></button>`}<div class="x">${esc(x.text).replace(new RegExp('@'+reEsc(esc(x.who)),'g'),m=>'<b>'+m+'</b>')}</div>${isMgr?`<button class="del" data-a="sk">${x.skip?'되돌리기':'제외'}</button>`:'<span></span>'}<div class="s">${sel?'':`<span>→ ${esc(x.who)}</span>`}<span>${esc(x.time)} · 요청 ${esc(x.sender)}</span>${x.room?`<span>${esc(x.room)}</span>`:''}${x.done&&x.doneAt?`<span>✓ ${esc(x.doneAt.slice(5).replace('-','/'))}${x.doneBy?' '+esc(x.doneBy):''}</span>`:''}</div></article>`).join('')}).join('');
+}
+const linkOf=n=>location.origin+location.pathname+'?who='+encodeURIComponent(n);
+async function copy(t){try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('복사했습니다. 카톡에 붙여 넣으세요.')}
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;sel=b.dataset.who;ls.set('kc.who',sel);render()});
+$('#who').addEventListener('change',e=>{if(e.target.id==='oo'){openOnly=e.target.checked;ls.set('kc.open',openOnly?'1':'0');render()}});
+$('#who').addEventListener('click',e=>{if(e.target.id==='lk')copy(`[요청 체크리스트] ${sel}\n처리한 요청은 아래 링크에서 체크해 주세요.\n${linkOf(sel)}`)});
+$('#links').onclick=()=>{const ps=[...new Set([...items.values()].filter(x=>!x.skip).map(x=>x.who))].sort((a,b)=>a.localeCompare(b,'ko'));copy('[요청 체크리스트 링크]\n'+ps.map(n=>`${n}\n${linkOf(n)}`).join('\n\n'))};
+$('#showSkip').onchange=render;
+$('#list').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const id=b.closest('.it').dataset.id,x=items.get(id);if(!x)return;
+  const r=ref(db,ROOT+'/items/'+x.date+'/'+id);
+  try{if(b.dataset.a==='ck')await update(r,x.done?{done:false,doneAt:null,doneBy:null}:{done:true,doneAt:stamp(),doneBy:sel||(isMgr?'관리자':'')});
+  else if(isMgr)await update(r,{skip:!x.skip})}catch(err){toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.')}});
+$('#start').onchange=async e=>{if(!isMgr||!e.target.value)return;try{await set(ref(db,ROOT+'/settings/start'),e.target.value);toast(fmtDay(e.target.value)+'부터 보여줍니다')}catch(err){toast('저장하지 못했습니다')}};
+
+async function readFiles(files){
+  if(!isMgr){toast('관리 모드에서만 올릴 수 있습니다');return}
+  let found=[],count=0;
+  for(const f of files){const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('�')){try{t=new TextDecoder('euc-kr').decode(buf)}catch(e){}}
+    const msgs=parseChat(t);count+=msgs.length;
+    const head=t.replace(/^﻿/,'').split(/\r?\n/,1)[0].match(/^(.+?)\s*님과 카카오톡 대화/);const room=head?head[1].trim():f.name.replace(/\.(txt|csv)$/i,'');
+    found.push(...group(msgs).map(x=>({...x,room})))}
+  if(!count){toast('대화 형식을 읽지 못했습니다. 카톡에서 내보낸 원본 파일인지 확인해 주세요.');return}
+  const st=start||TODAY;
+  try{
+    if(!start)await set(ref(db,ROOT+'/settings/start'),TODAY);
+    const nw=[],seen=new Set();
+    for(const x of found){if(x.date<st)continue;const id=hid([x.date,x.time,x.sender,x.who,x.text].join('|'));if(items.has(id)||seen.has(id))continue;seen.add(id);nw.push([id,x])}
+    for(let i=0;i<nw.length;i+=300){const fan={};for(const[id,x]of nw.slice(i,i+300))fan['items/'+x.date+'/'+id]={time:x.time,sender:x.sender,who:x.who,text:x.text.slice(0,5000),room:x.room,done:false,skip:false};await update(ref(db,ROOT),fan)}
+    toast(`메시지 ${count}개 확인 · 새 요청 ${nw.length}건 등록`)
+  }catch(err){toast('등록하지 못했습니다. 인터넷 연결을 확인해 주세요.')}}
+const drop=$('#drop');
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length)readFiles([...e.dataTransfer.files])});
+$('#file').addEventListener('change',e=>{if(e.target.files.length)readFiles([...e.target.files]);e.target.value=''});
+render();
+</script>
+</body>
+</html>
