@@ -60,7 +60,7 @@ details.rules textarea{width:100%;min-height:180px;font:14px/1.6 inherit;padding
 <div class="wrap">
   <div class="top">
     <div><h1 id="title">창고 요청 체크리스트</h1><p id="status">연결 중…</p></div>
-    <div><button class="btn sm" id="login" hidden></button><button class="btn sm" id="logout" hidden>로그아웃</button></div>
+    <div><a class="btn sm" id="home" href="../" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit" hidden>← 첫 화면</a><button class="btn sm" id="login" hidden></button><button class="btn sm" id="logout" hidden>로그아웃</button></div>
   </div>
 
   <section class="panel" id="admin" hidden>
@@ -179,7 +179,7 @@ const TAGRE=new RegExp('@[^\\s@]+(?:\\s[^\\s@]+){0,2}?\\s?'+TITLE,'g');
 const bodyOf=x=>{let b=x.text;[x.who].forEach(w=>{b=b.split('@'+w).join(' ')});return b.replace(TAGRE,' ').replace(/@\S+/g,' ').trim()};
 const classify=x=>{const b=bodyOf(x).replace(/\s+/g,'');for(const r of rules)if(r.kw.some(k=>b.includes(k)))return r.cat;return '기타'};
 const isAnswer=x=>{const b=bodyOf(x);return b.length>0&&b.length<=30&&!/[?？]|부탁|주세요|해주|가능|할까|바랍니다|요청/.test(b)&&/^(네|넵|넹|넴|예|알겠|확인했|확인 했|확인하겠|확인할게|확인해볼게|감사|ㅇㅋ|오케이|ok|수고|넵넵)/i.test(b)};
-$('#admin').hidden=!isMgr;$('#login').hidden=true;$('#logout').hidden=!isMgr;$('#logout').textContent='관리 모드 끄기';
+$('#admin').hidden=!isMgr;$('#home').hidden=!!fixed;$('#login').hidden=true;$('#logout').hidden=!isMgr;$('#logout').textContent='관리 모드 끄기';
 $('#logout').onclick=()=>{ls.set('kc.admin','0');location.href=location.pathname};
 const loadT=setTimeout(()=>setStatus('서버 응답이 늦습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'),10000);
 onValue(ref(db,ROOT+'/settings/rules'),s=>{rulesText=s.val()||DEFAULT_RULES;rules=parseRules(rulesText);if(document.activeElement!==$('#rules'))$('#rules').value=rulesText;render()},()=>{});

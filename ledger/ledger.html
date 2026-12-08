@@ -659,4 +659,5 @@ const ROOT = 'ledger';
   let offTimer=null;
   onValue(ref(fdb,'.info/connected'),s=>{const b=$('banner');clearTimeout(offTimer);if(s.val()===true){b.hidden=true}else{offTimer=setTimeout(()=>{b.hidden=false;b.textContent='서버에 연결되지 않았어요. 인터넷 연결을 확인해주세요. 연결되면 자동으로 이어집니다.'},4000)}});
 })();
-</script></body></html>
+</script><style>@media print{#homeBtn{display:none!important}}</style><a id="homeBtn" href="../" title="프로그램 선택 화면으로" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:#111214;color:#fff;font:600 14px/1 Pretendard,'Malgun Gothic',sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.85">← 첫 화면</a>
+</body></html>
