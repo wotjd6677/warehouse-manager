@@ -131,6 +131,7 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
 .pcell{display:flex;flex-direction:column;gap:4px;min-width:280px}.results.mini{margin:0;max-height:220px}.results.mini li{padding:5px 8px}
 .loginrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loginbox{max-width:420px;margin:30px auto;display:flex;flex-direction:column;gap:10px}.otheracct summary{cursor:pointer;color:var(--muted);font-size:12px}
 .itemsites .irow{display:flex;gap:6px;align-items:center;margin-bottom:3px}.sitesel{width:auto;font-size:12px;padding:3px 6px;flex:0 0 auto}
+td.acts{white-space:nowrap}td.acts .photobtn{display:block;margin-top:6px;font-size:12px;padding:4px 8px;text-align:center}
 
 </style></head><body><div class="wrap">
   <header>
@@ -442,6 +443,37 @@ function parseLottePdf(pages) {
   return { fmt: 'lotte', label: vendor + ' 발주의뢰서', dest: 'vendor', purpose: '외부 발주', method: 'bulk',
     ships: [{ src: 'lotte:' + (slip || dates.join('')), extNo: slip, orderer: '', name: vendor + ' ' + dest, phone: '', phone2: '', zip: '', addr: '', msg: '', wish: dates[1] || dates[0] || '', bulkRef: [vendor, '전표 ' + slip, dates[1] ? '센터입하 ' + dates[1] : '', dates[0] ? '점납품 ' + dates[0] : ''].filter(Boolean).join(' / '), items }] };
 }
+// ===== Slack 알림 (Incoming Webhook) =====
+// 웹훅 주소는 Firebase ledger/config/slack 에 저장 (로그인한 사람만 읽을 수 있음). {logi: 물류 채널, hq: 본사 채널}
+const SLACK = (() => {
+  let cfg = {};
+  const set = c => { cfg = c || {}; };
+  const ok = u => /^https:\/\/hooks\.slack\.com\/services\//.test(u || '');
+  function post(url, text) {
+    if (!ok(url)) return Promise.resolve(false);
+    return fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'payload=' + encodeURIComponent(JSON.stringify({ text })) }).then(() => true).catch(() => false);
+  }
+  const send = (ch, text) => post(cfg[ch], text);
+  const reqUrl = () => new URL('request.html', location.href).href.split('?')[0];
+  const ledUrl = () => new URL('ledger.html', location.href).href.split('?')[0];
+  const who = r => r.dest === 'customer' ? SHIP.maskName(r.name) : (r.name || '');
+  const items = r => { const its = r.items || []; const a = its.slice(0, 3).map(it => it.label + ' ×' + it.qty).join(', '); return a + (its.length > 3 ? ' 외 ' + (its.length - 3) + '종' : ''); };
+  const head = r => (SHIP.METHODS[r.method] || r.method) + ' · ' + r.purpose;
+  const esc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return {
+    set, ok, post, send,
+    newReq: r => send('logi', (r.method === 'bulk' ? ':rotating_light: *[대량 출고 요청]* ' : r.method === 'quick' ? ':motor_scooter: *[퀵 요청]* ' : ':package: *[출고 요청]* ') + esc(head(r)) + '\n' +
+      '요청: ' + esc(r.by) + ' · 받는 사람: ' + esc(who(r)) + (r.wish ? ' · ' + (r.method === 'quick' ? '도착 ' : '희망 ') + esc(r.wish) : '') + '\n상품: ' + esc(items(r)) + '\n`' + r.no + '` <' + ledUrl() + '|기록부에서 처리>'),
+    batch: (title, list) => send('logi', ':package: *[출고 요청 ' + list.length + '건]* ' + esc(title) + ' (' + esc(list[0] ? head(list[0]) : '') + ')\n요청: ' + esc(list[0] ? list[0].by : '') + '\n' + list.slice(0, 8).map(r => '• `' + r.no + '` ' + esc(who(r)) + ' — ' + esc(items(r))).join('\n') + (list.length > 8 ? '\n외 ' + (list.length - 8) + '건' : '') + '\n<' + ledUrl() + '|기록부에서 처리>'),
+    sent: (r, done, trk) => { const short = (r.items || []).filter(it => SHIP.shipQty(it) < it.qty);
+      return send('hq', (done ? ':white_check_mark: *[발송 완료]* ' : ':hourglass_flowing_sand: *[일부 발송]* ') + '`' + r.no + '` ' + esc(head(r)) + ' · ' + esc(who(r)) + ' (요청 ' + esc(r.by) + ')\n' +
+        (trk ? '송장: ' + esc(trk) + '\n' : '') + (r.quick && r.quick.driver ? '퀵: ' + esc([r.quick.co, r.quick.vehicle].filter(Boolean).join(' · ')) + ' · 기사님 ' + esc(r.quick.driver) + (r.quick.depart ? ' · 출발 ' + esc(r.quick.depart) : '') + '\n' : '') +
+        (r.bulk && r.bulk.how ? '출고: ' + esc([r.bulk.how, r.bulk.info].filter(Boolean).join(' · ')) + '\n' : '') +
+        (short.length ? ':red_circle: 미출고: ' + esc(short.map(it => it.label + ' ' + (it.qty - SHIP.shipQty(it)) + '개').join(', ')) + '\n' : '') + '<' + reqUrl() + '|요청 현황 보기>'); },
+    cancel: (r, by, toHq) => send(toHq ? 'hq' : 'logi', ':x: *[요청 취소]* `' + r.no + '` ' + esc(head(r)) + ' · ' + esc(who(r)) + ' — 취소: ' + esc(by)),
+    photo: (r, n) => send('hq', ':camera: *[검수 사진 ' + n + '장]* `' + r.no + '` ' + esc(head(r)) + ' · ' + esc(who(r)) + ' (요청 ' + esc(r.by) + ')\n<' + reqUrl() + '|요청 현황에서 보기>')
+  };
+})();
 
 function startReqApp(){
   const $=id=>document.getElementById(id);
@@ -462,6 +494,7 @@ function startReqApp(){
   const EMBED=JSON.parse($('prod').textContent); setProducts(EMBED);
   get(ref(fdb,ROOT+'/productsMeta')).then(m=>{const meta=m.val();if(meta&&meta.updatedAt>(EMBED.updatedAt||0))return get(ref(fdb,ROOT+'/products')).then(p=>{const j=p.val();if(j&&j.rows&&j.rows.length&&j.rows[0].length>=11)setProducts(j)})}).catch(()=>{});
   let extMap={}; onValue(ref(fdb,ROOT+'/reqMap'),s=>{extMap=s.val()||{}});
+  onValue(ref(fdb,ROOT+'/config/slack'),s=>SLACK.set(s.val()),()=>{});
 
   // ---------- 요청 부서 ----------
   const deptSel=$('dept'), deptOther=$('deptOther'), who=$('who');
@@ -548,7 +581,7 @@ function startReqApp(){
     const id=SHIP.newId(), now=Date.now();
     const doc={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method,dest,purpose:$('purpose').value,orderNo:'',name:F('rName'),phone:F('rPhone'),phone2:F('rPhone2'),zip:F('rZip'),addr:F('rAddr'),msg:F('rMsg'),wish:F('wish'),bulkRef:method==='bulk'?F('bulkRef'):'',memo:F('memo'),
       items:items.map(it=>({code:it.code,label:it.label,qty:it.qty})),wh:'',status:'req'};
-    try{await set(ref(fdb,ROOT+'/requests/'+id),doc);
+    try{await set(ref(fdb,ROOT+'/requests/'+id),doc);SLACK.newReq(doc);
       const nm=$('newMsg');nm.className='msg';nm.dataset.keep='1';nm.textContent='요청을 보냈어요. 요청번호 '+doc.no+' · 요청 현황에서 진행 상태를 볼 수 있어요.';setTimeout(()=>{delete nm.dataset.keep},6000);
       ['rName','rPhone','rPhone2','rZip','rAddr','rMsg','wish','bulkRef','memo'].forEach(k=>$(k).value='');items=[];renderItems();fillHq(dest);$('sendBtn').disabled=true}
     catch(e){const nm=$('newMsg');nm.className='msg err';nm.textContent='보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.';$('sendBtn').disabled=false}
@@ -605,7 +638,7 @@ function startReqApp(){
         items:s.items.map(it=>{const p=byCode.get(it.code);return {code:it.code,label:label(p),qty:it.qty,raw:it.raw||null}}),wh:'',status:'req',src:s.src};
       fan['reqSrc/'+SHIP.fbKey(s.src)]=id;
       s.items.forEach(it=>{if(it.how==='pick'||it.how==='guess')fan['reqMap/'+X.fmt+'/'+SHIP.fbKey(it.ext)]=it.code})}
-    try{await update(ref(fdb,ROOT),fan);$('xMsg').className='msg';$('xMsg').textContent=go.length+(X.fmt==='lotte'?'건':'명')+' 요청을 보냈어요. 요청 현황에서 볼 수 있어요.';X=null;$('xBox').hidden=true}
+    try{await update(ref(fdb,ROOT),fan);SLACK.batch(batch.title,Object.keys(fan).filter(k=>/^requests\/[^/]+$/.test(k)).map(k=>fan[k]));$('xMsg').className='msg';$('xMsg').textContent=go.length+(X.fmt==='lotte'?'건':'명')+' 요청을 보냈어요. 요청 현황에서 볼 수 있어요.';X=null;$('xBox').hidden=true}
     catch(e){$('xMsg').className='msg err';$('xMsg').textContent='보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.';$('xGo').disabled=false}};
 
   // ---------- 요청 현황 ----------
@@ -631,7 +664,7 @@ function startReqApp(){
     if(!rows.length){tb.appendChild(el('tr',{},[el('td',{colspan:'10',class:'empty',text:reqs.length?'조건에 맞는 요청이 없어요.':'아직 요청이 없어요.'})]));}
     for(const r of rows){const [stT,stC]=SHIP.STATUS(r);const t=new Date(r.at);
       const act=el('td',{});if(r.status==='req'&&!r.wh){const c=el('button',{type:'button',class:'row-del',text:'요청 취소'});c.onclick=async()=>{if(c.dataset.arm!=='1'){c.dataset.arm='1';c.textContent='한 번 더 누르면 취소';setTimeout(()=>{c.dataset.arm='';c.textContent='요청 취소'},4000);return}
-        try{await update(ref(fdb,ROOT+'/requests/'+r.id),{status:'cancel',cancelAt:Date.now(),cancelBy:requester()})}catch(e){}};act.appendChild(c)}
+        try{await update(ref(fdb,ROOT+'/requests/'+r.id),{status:'cancel',cancelAt:Date.now(),cancelBy:requester()});SLACK.cancel(r,requester(),false)}catch(e){}};act.appendChild(c)}
       const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
       tb.appendChild(el('tr',{class:(r.method==='bulk'?'bulkrow ':'')+(r.status==='sent'&&SHIP.partial(r)?'shortrow':'')},[
         el('td',{class:'code',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())}),

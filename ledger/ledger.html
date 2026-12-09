@@ -177,6 +177,14 @@ td.acts{white-space:nowrap}td.acts .photobtn{display:block;margin-top:6px;font-s
     <div class="tabs small" id="shipTabs" role="tablist"><button type="button" role="tab" data-t="todo">처리할 요청</button><button type="button" role="tab" data-t="file">송장 출력 중</button><button type="button" role="tab" data-t="sent">발송 완료</button><button type="button" role="tab" data-t="cancel">취소</button></div>
     <div class="tablewrap"><table class="shipt"><thead><tr><th>요청일 · 번호</th><th>방식</th><th>목적 · 요청 부서</th><th>받는 사람</th><th>상품 · 출고 창고</th><th>상태</th><th></th></tr></thead><tbody id="shipBody"></tbody></table></div>
     <div class="msg" id="shipMsg"></div>
+    <details class="settings"><summary>Slack 알림 설정</summary>
+      <div class="form" style="margin-top:8px">
+        <label class="full" for="slkLogi">물류 채널 웹훅 (새 요청·취소 알림)<input id="slkLogi" type="url" placeholder="https://hooks.slack.com/services/..."></label>
+        <label class="full" for="slkHq">본사 채널 웹훅 (발송 완료·일부 발송·검수 사진·물류 취소 알림)<input id="slkHq" type="url" placeholder="https://hooks.slack.com/services/..."></label>
+        <div class="full"><button class="btn ghost small" id="slkSave" type="button">저장</button> <button class="btn ghost small" id="slkTest" type="button">시험 메시지 보내기</button><span class="msg" id="slkMsg"></span></div>
+        <p class="full sub">웹훅 주소는 로그인한 사람만 볼 수 있게 저장돼요. 한 채널로 다 받으려면 두 칸에 같은 주소를 넣으세요.</p>
+      </div>
+    </details>
     </div>
     <div class="sub" style="margin-top:6px"><span id="shipWho"></span> <button type="button" class="row-del" id="shipOut" hidden>로그아웃</button></div>
   </section>
@@ -495,6 +503,37 @@ function parseLottePdf(pages) {
   return { fmt: 'lotte', label: vendor + ' 발주의뢰서', dest: 'vendor', purpose: '외부 발주', method: 'bulk',
     ships: [{ src: 'lotte:' + (slip || dates.join('')), extNo: slip, orderer: '', name: vendor + ' ' + dest, phone: '', phone2: '', zip: '', addr: '', msg: '', wish: dates[1] || dates[0] || '', bulkRef: [vendor, '전표 ' + slip, dates[1] ? '센터입하 ' + dates[1] : '', dates[0] ? '점납품 ' + dates[0] : ''].filter(Boolean).join(' / '), items }] };
 }
+// ===== Slack 알림 (Incoming Webhook) =====
+// 웹훅 주소는 Firebase ledger/config/slack 에 저장 (로그인한 사람만 읽을 수 있음). {logi: 물류 채널, hq: 본사 채널}
+const SLACK = (() => {
+  let cfg = {};
+  const set = c => { cfg = c || {}; };
+  const ok = u => /^https:\/\/hooks\.slack\.com\/services\//.test(u || '');
+  function post(url, text) {
+    if (!ok(url)) return Promise.resolve(false);
+    return fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'payload=' + encodeURIComponent(JSON.stringify({ text })) }).then(() => true).catch(() => false);
+  }
+  const send = (ch, text) => post(cfg[ch], text);
+  const reqUrl = () => new URL('request.html', location.href).href.split('?')[0];
+  const ledUrl = () => new URL('ledger.html', location.href).href.split('?')[0];
+  const who = r => r.dest === 'customer' ? SHIP.maskName(r.name) : (r.name || '');
+  const items = r => { const its = r.items || []; const a = its.slice(0, 3).map(it => it.label + ' ×' + it.qty).join(', '); return a + (its.length > 3 ? ' 외 ' + (its.length - 3) + '종' : ''); };
+  const head = r => (SHIP.METHODS[r.method] || r.method) + ' · ' + r.purpose;
+  const esc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return {
+    set, ok, post, send,
+    newReq: r => send('logi', (r.method === 'bulk' ? ':rotating_light: *[대량 출고 요청]* ' : r.method === 'quick' ? ':motor_scooter: *[퀵 요청]* ' : ':package: *[출고 요청]* ') + esc(head(r)) + '\n' +
+      '요청: ' + esc(r.by) + ' · 받는 사람: ' + esc(who(r)) + (r.wish ? ' · ' + (r.method === 'quick' ? '도착 ' : '희망 ') + esc(r.wish) : '') + '\n상품: ' + esc(items(r)) + '\n`' + r.no + '` <' + ledUrl() + '|기록부에서 처리>'),
+    batch: (title, list) => send('logi', ':package: *[출고 요청 ' + list.length + '건]* ' + esc(title) + ' (' + esc(list[0] ? head(list[0]) : '') + ')\n요청: ' + esc(list[0] ? list[0].by : '') + '\n' + list.slice(0, 8).map(r => '• `' + r.no + '` ' + esc(who(r)) + ' — ' + esc(items(r))).join('\n') + (list.length > 8 ? '\n외 ' + (list.length - 8) + '건' : '') + '\n<' + ledUrl() + '|기록부에서 처리>'),
+    sent: (r, done, trk) => { const short = (r.items || []).filter(it => SHIP.shipQty(it) < it.qty);
+      return send('hq', (done ? ':white_check_mark: *[발송 완료]* ' : ':hourglass_flowing_sand: *[일부 발송]* ') + '`' + r.no + '` ' + esc(head(r)) + ' · ' + esc(who(r)) + ' (요청 ' + esc(r.by) + ')\n' +
+        (trk ? '송장: ' + esc(trk) + '\n' : '') + (r.quick && r.quick.driver ? '퀵: ' + esc([r.quick.co, r.quick.vehicle].filter(Boolean).join(' · ')) + ' · 기사님 ' + esc(r.quick.driver) + (r.quick.depart ? ' · 출발 ' + esc(r.quick.depart) : '') + '\n' : '') +
+        (r.bulk && r.bulk.how ? '출고: ' + esc([r.bulk.how, r.bulk.info].filter(Boolean).join(' · ')) + '\n' : '') +
+        (short.length ? ':red_circle: 미출고: ' + esc(short.map(it => it.label + ' ' + (it.qty - SHIP.shipQty(it)) + '개').join(', ')) + '\n' : '') + '<' + reqUrl() + '|요청 현황 보기>'); },
+    cancel: (r, by, toHq) => send(toHq ? 'hq' : 'logi', ':x: *[요청 취소]* `' + r.no + '` ' + esc(head(r)) + ' · ' + esc(who(r)) + ' — 취소: ' + esc(by)),
+    photo: (r, n) => send('hq', ':camera: *[검수 사진 ' + n + '장]* `' + r.no + '` ' + esc(head(r)) + ' · ' + esc(who(r)) + ' (요청 ' + esc(r.by) + ')\n<' + reqUrl() + '|요청 현황에서 보기>')
+  };
+})();
 
 (function(){
   // 사유: [묶음, [사유...]]
@@ -899,6 +938,7 @@ function parseLottePdf(pages) {
     let reqs=[], tab='todo', openId='';
     {const f=new Date();f.setDate(f.getDate()-62);
      onValue(query(ref(fdb,ROOT+'/requests'),orderByKey(),startAt('r'+f.getTime())),s=>{const v=s.val()||{};reqs=Object.values(v).filter(r=>r&&r.id);purge();renderShip()},()=>{});}
+    onValue(ref(fdb,ROOT+'/config/slack'),s=>{const v=s.val()||{};SLACK.set(v);if(document.activeElement!==$('slkLogi'))$('slkLogi').value=v.logi||'';if(document.activeElement!==$('slkHq'))$('slkHq').value=v.hq||''},()=>{});
     const me=()=>$('me').value.trim();
     const sMsg=(t,err)=>{const m=$('shipMsg');m.className='msg'+(err?' err':'');m.textContent=t};
     const tabs={todo:'처리할 요청',file:'송장 출력 중',sent:'발송 완료',cancel:'취소'};
@@ -1001,7 +1041,7 @@ function parseLottePdf(pages) {
         done.onclick=()=>finish(r,f);
         if(r.method==='parcel')done.title='보통은 CJ 결과 파일을 올리면 자동으로 발송 완료가 돼요.';
         const cancel=el('button',{type:'button',class:'btn ghost',text:'요청 취소'});cancel.onclick=()=>{if(cancel.dataset.arm!=='1'){cancel.dataset.arm='1';cancel.textContent='한 번 더 누르면 취소';setTimeout(()=>{cancel.dataset.arm='';cancel.textContent='요청 취소'},4000);return}
-          update(ref(fdb,ROOT+'/requests/'+r.id),{status:'cancel',cancelAt:Date.now(),cancelBy:me()||'물류팀'}).then(()=>{openId='';sMsg(r.no+' 요청을 취소했어요.')}).catch(()=>sMsg('취소하지 못했어요.',true))};
+          update(ref(fdb,ROOT+'/requests/'+r.id),{status:'cancel',cancelAt:Date.now(),cancelBy:me()||'물류팀'}).then(()=>{openId='';sMsg(r.no+' 요청을 취소했어요.');SLACK.cancel(r,me()||'물류팀',true)}).catch(()=>sMsg('취소하지 못했어요.',true))};
         if(Object.values(r.prog||{}).includes('sent'))cancel.disabled=true;
         const save=el('button',{type:'button',class:'btn ghost',text:'정보만 저장'});save.onclick=()=>saveInfo(r,f).then(()=>sMsg('저장했어요.')).catch(()=>sMsg('저장하지 못했어요.',true));
         acts.append(done,save,cancel);
@@ -1040,7 +1080,7 @@ function parseLottePdf(pages) {
       if(r.method==='quick'){const q=patch.quick,m=[];if(!q.driver)m.push('기사님 연락처');if(!q.depart)m.push('출발 시간');if(!q.vehicle)m.push('차량');if(m.length)return sMsg('채워야 할 것: '+m.join(', '),true)}
       if(r.method==='bulk'&&!patch.bulk.how)return sMsg('출고 방식(택배·화물·직납)을 넣어주세요.',true);
       const fan={},date=today();const n=sentFan(r,openSites(r),{},patch,fan,date);
-      try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+' 발송 완료. 기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.');if($('day').value!==date){$('day').value=date;listenDay()}}
+      try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+' 발송 완료. 기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.');SLACK.sent(Object.assign({},r,patch),true,fan['requests/'+r.id+'/tracking']||'');if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(e){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.',true)}
     }
     // CJ 등록 파일: 실제 출고 창고(1·2·3창고)마다 따로 (송장 출력 작업자가 달라서). 한 요청에 창고가 여럿이면 창고마다 송장이 따로 나가요
@@ -1069,11 +1109,11 @@ function parseLottePdf(pages) {
         if(!hit){miss++;continue}
         const sites=hit.site?[hit.site]:openSites(hit.r);add(hit.r,sites.filter(s=>prog(hit.r,s)!=='sent'),x.tracking)}
       if(!got.size)return sMsg('짝지을 요청을 찾지 못했어요. ('+rows.length+'줄 중 0줄) 이 프로그램에서 받은 CJ 등록 파일로 출력한 결과인지 확인해주세요.',true);
-      const fan={},date=today();let nled=0,nreq=0,noSite=0,part=0;
+      const fan={},date=today();let nled=0,nreq=0,noSite=0,part=0;const notes=[];
       for(const {r,m} of got.values()){if(needSite(r)){noSite++;continue}const sites=Object.keys(m);if(!sites.length)continue;
         const tb={};sites.forEach(s=>tb[s]=[...m[s]].join(', '));nled+=sentFan(r,sites,tb,{},fan,date);nreq++;
-        if(!sitesOf(r).every(s=>sites.includes(s)||prog(r,s)==='sent'))part++}
-      try{await update(ref(fdb,ROOT),fan);sMsg('송장번호 '+nreq+'건을 짝지어 발송 처리했어요. 기록부 출고 '+nled+'건 추가.'+(part?' 다른 창고 송장이 아직 남은 요청 '+part+'건.':'')+(miss?' 짝을 못 찾은 줄 '+miss+'개.':'')+(noSite?' 창고가 정해지지 않은 요청 '+noSite+'건은 건너뛰었어요.':''));if($('day').value!==date){$('day').value=date;listenDay()}}
+        const dn=sitesOf(r).every(s=>sites.includes(s)||prog(r,s)==='sent');if(!dn)part++;notes.push([r,dn,fan['requests/'+r.id+'/tracking']||''])}
+      try{await update(ref(fdb,ROOT),fan);notes.forEach(([r,dn,tk])=>SLACK.sent(r,dn,tk));sMsg('송장번호 '+nreq+'건을 짝지어 발송 처리했어요. 기록부 출고 '+nled+'건 추가.'+(part?' 다른 창고 송장이 아직 남은 요청 '+part+'건.':'')+(miss?' 짝을 못 찾은 줄 '+miss+'개.':'')+(noSite?' 창고가 정해지지 않은 요청 '+noSite+'건은 건너뛰었어요.':''));if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(err){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 올려주세요.',true)}};
     // 검수 사진 (줄여서 저장)
     function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{try{const M=1280;let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,M/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))}catch(e){URL.revokeObjectURL(u);rej(e)}};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};img.src=u})}
@@ -1092,9 +1132,15 @@ function parseLottePdf(pages) {
         const pid='p'+Date.now()+(n++);fan['reqPhotos/'+r.id+'/'+pid]={at:Date.now(),by:me(),data}}
       if(!n)return sMsg('사진을 읽지 못했어요: '+bad.join(', ')+'. 아이폰 사진(HEIC)이면 카카오톡 등으로 PC에 받아 JPG로 저장하거나, 아이폰 설정 > 카메라 > 포맷 > "높은 호환성"으로 바꿔 찍어주세요.',true);
       fan['requests/'+r.id+'/photoCount']=(r.photoCount||0)+n;
-      try{await update(ref(fdb,ROOT),fan);sMsg('검수 사진 '+n+'장을 올렸어요. 본사 요청 현황에서 볼 수 있어요.'+(bad.length?' 읽지 못한 사진: '+bad.join(', '):'')+(imgs.length>left?' (8장 넘는 사진은 빠졌어요)':''))}
+      try{await update(ref(fdb,ROOT),fan);SLACK.photo(r,n);sMsg('검수 사진 '+n+'장을 올렸어요. 본사 요청 현황에서 볼 수 있어요.'+(bad.length?' 읽지 못한 사진: '+bad.join(', '):'')+(imgs.length>left?' (8장 넘는 사진은 빠졌어요)':''))}
       catch(e){sMsg(/permission|PERMISSION/i.test(String(e&&(e.code||e.message)))?'로그인이 풀려서 사진을 저장하지 못했어요. 출고 요청 칸에서 다시 로그인해 주세요.':'사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요. ('+String(e&&(e.code||e.message)||'').slice(0,60)+')',true)}}
     [...$('shipTabs').children].forEach(b=>b.onclick=()=>{tab=b.dataset.t;openId='';renderShip()});
+    // Slack 알림 설정
+    $('slkSave').onclick=async()=>{const v={logi:$('slkLogi').value.trim(),hq:$('slkHq').value.trim()};const m=$('slkMsg');
+      if([v.logi,v.hq].some(u=>u&&!SLACK.ok(u))){m.className='msg err';m.textContent='웹훅 주소는 https://hooks.slack.com/services/ 로 시작해야 해요.';return}
+      try{await set(ref(fdb,ROOT+'/config/slack'),v);m.className='msg';m.textContent='저장했어요.'}catch(e){m.className='msg err';m.textContent='저장하지 못했어요. (Firebase 규칙에 config/slack 이 들어갔는지 확인)'}};
+    $('slkTest').onclick=async()=>{const m=$('slkMsg');const a=$('slkLogi').value.trim(),b=$('slkHq').value.trim();if(!a&&!b){m.className='msg err';m.textContent='웹훅 주소를 먼저 넣어주세요.';return}
+      await SLACK.post(a,':wave: 출고 요청 알림 시험이에요 (물류 채널).');if(b&&b!==a)await SLACK.post(b,':wave: 출고 요청 알림 시험이에요 (본사 채널).');m.className='msg';m.textContent='시험 메시지를 보냈어요. Slack 채널에 왔는지 확인하세요.'};
   }
   // 로그인해야 출고 요청(받는 사람 개인정보)이 보여요
   {let started=false;
