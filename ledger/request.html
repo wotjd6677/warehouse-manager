@@ -128,6 +128,7 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .rqm{color:var(--warn);font-weight:700}
 input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--soft))}
 .hqbox{background:var(--accent-soft);border-radius:6px;padding:10px}
+.pcell{display:flex;flex-direction:column;gap:4px;min-width:280px}.results.mini{margin:0;max-height:220px}.results.mini li{padding:5px 8px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -556,13 +557,17 @@ function parseLottePdf(pages) {
     msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.');$('xBox').hidden=false;renderX()};
   function prodSelect(it){
     const sel=el('select',{'aria-label':'사방넷 상품'});
-    const opts=list=>{sel.replaceChildren(el('option',{value:'',text:'— 사방넷 상품 선택 —'}),...list.map(p=>{const o=el('option',{value:p.code,text:label(p)+'  ('+p.code+')'});if(p.code===it.code)o.selected=true;return o}))};
-    let base=it.cands.slice();if(it.code&&!base.some(p=>p.code===it.code)&&byCode.has(it.code))base.unshift(byCode.get(it.code));opts(base);
+    let base=it.cands.slice();if(it.code&&!base.some(p=>p.code===it.code)&&byCode.has(it.code))base.unshift(byCode.get(it.code));
+    sel.replaceChildren(el('option',{value:'',text:base.length?'— 사방넷 상품 선택 —':'— 후보 없음: 아래에서 검색해 고르세요 —'}),...base.map(p=>{const o=el('option',{value:p.code,text:label(p)+'  ('+p.code+')'});if(p.code===it.code)o.selected=true;return o}));
     sel.onchange=()=>{it.code=sel.value;it.how=sel.value?'pick':'';renderX()};
     if(it.how==='guess')sel.classList.add('guess');
-    const find=el('input',{type:'search',placeholder:'다른 상품 찾기','aria-label':'다른 상품 찾기'});
-    find.oninput=()=>{const t=find.value.toLowerCase().split(/\s+/).filter(Boolean).map(norm);if(!t.length)return opts(base);const res=[];for(const p of products){if(t.every(x=>p.key.includes(x))){res.push(p);if(res.length>=15)break}}opts(res)};
-    return el('div',{},[sel,find]);
+    const find=el('input',{type:'search',placeholder:'상품 검색해서 고르기 (예: 세탁망 대형)','aria-label':'상품 검색'});
+    const ul=el('ul',{class:'results mini'});
+    find.oninput=()=>{ul.replaceChildren();const t=find.value.toLowerCase().split(/\s+/).filter(Boolean).map(norm);if(!t.length)return;let n=0;
+      for(const p of products){if(t.every(x=>p.key.includes(x))){const li=el('li',{role:'option'},[el('span',{class:'r-main',text:label(p)}),el('span',{class:'r-meta',text:p.code})]);
+        li.addEventListener('mousedown',e=>{e.preventDefault();it.code=p.code;it.how='pick';if(!it.cands.some(c=>c.code===p.code))it.cands.unshift(p);renderX()});ul.appendChild(li);if(++n>=12)break}}
+      if(!n)ul.appendChild(el('li',{class:'r-meta',text:'찾는 상품이 없어요. 다른 단어로 찾아보세요.'}))};
+    return el('div',{class:'pcell'},[sel,find,ul]);
   }
   function renderX(){if(!X)return;const tb=$('xBody');tb.replaceChildren();let ready=0,need=0,dup=0;
     X.ships.forEach(s=>{const ok=s.items.every(it=>it.code&&it.qty>0);if(s.dup)dup++;else if(s.include&&ok)ready++;else if(s.include)need++;
