@@ -81,7 +81,7 @@ body.nobox input.q{width:84px}
 <div id="login" class="card" hidden><h2>재고조사 · 로그인</h2><label>계정<select id="lgId"><option value="logistics@pocheon-ship.app">물류</option><option value="hq@pocheon-ship.app">본사</option></select></label><label>비밀번호<input type="password" id="lgPw" autocomplete="current-password"></label><button class="btn" id="lgBtn">들어가기</button><div class="msg" id="lgMsg"></div></div>
 <div class="wrap" id="app" hidden>
 <header><div><h1>재고조사</h1><div class="sub">조사지 출력 → 수량 입력 → 재조사 자동 정리 → 결과·이력</div></div>
-<div class="top"><span class="sub" id="who"></span><button class="row-del" id="logout" hidden>로그아웃</button><label style="flex-direction:row;align-items:center;gap:6px">조사월<select id="ymSel"></select></label><button class="btn ghost small" id="ymNew">새 달</button></div></header>
+<div class="top"><span class="sub" title="프로그램 버전">v12.09-6</span><span class="sub" id="who"></span><button class="row-del" id="logout" hidden>로그아웃</button><label style="flex-direction:row;align-items:center;gap:6px">조사월<select id="ymSel"></select></label><button class="btn ghost small" id="ymNew">새 달</button></div></header>
 <div class="banner" id="localBanner" hidden>서버에 연결하지 못해 <b>이 PC의 이 브라우저에만</b> 저장하고 있습니다. 다른 PC에서는 보이지 않습니다.</div>
 <nav id="tabs"><button data-t="prep" aria-selected="true">① 준비</button><button data-t="print">② 조사지 출력</button><button data-t="input">③ 수량 입력</button><button data-t="re">④ 재조사</button><button data-t="result">⑤ 결과</button><button data-t="hist">⑥ 이력·블랙리스트</button></nav>
 
@@ -293,13 +293,18 @@ const CORE = (() => {
     if (pack > 1 && b != null && e != null && b !== e && e * pack + b === sys) out.push('박스·낱개를 바꿔 쓴 듯');
     return out;
   }
+  // 오차가 입수량의 배수면 박스 단위로 덜/더 센 것으로 추정
+  function packHint(e, pack) {
+    if (!(pack >= 4) || !e || Math.abs(e) % pack) return null;
+    const n = Math.abs(e) / pack; return { n, text: `박스 ${n}개 ${e < 0 ? '덜' : '더'} 센 듯 (입수 ${pack} × ${n} = ${Math.abs(e)})` };
+  }
   // 이력 기반 사유 제안
   function suggest(prev, eNow) {
     if (prev && prev.e && eNow && prev.e === -eNow) return { cls: '조사누락·카운트실수', memo: `이전 조사 오류 (전달 ${sg(prev.e)} / 이번 ${sg(eNow)})` };
     return null;
   }
 
-  return { CLS, DEF_CFG, BUCKETS, S, N, normLine, lineWh, isGreen, lineOrder, detect, parseSurvey, parseStock, parseCost, parsePack, parseHistRe, parseHistAll, mergeHist, histMonths, blacklist, prevOf, hkey, judge, sg, statErr, bucket, typo, suggest, clean };
+  return { CLS, DEF_CFG, BUCKETS, S, N, normLine, lineWh, isGreen, lineOrder, detect, parseSurvey, parseStock, parseCost, parsePack, parseHistRe, parseHistAll, mergeHist, histMonths, blacklist, prevOf, hkey, judge, sg, statErr, bucket, typo, suggest, packHint, clean };
 })();
 if (typeof module !== 'undefined') module.exports = CORE;
 </script>
@@ -384,6 +389,7 @@ const APP = (() => {
         else { const sum = o.e + (e2.q - s2); o.gsum = sum; if (Math.abs(sum) <= G.cfg.green) { o.v = 'ok'; o.why = `그린 1·2창고 오차 합 ${C.sg(sum)} (±${G.cfg.green} 이하)`; } else o.why += ` · 그린 합 ${C.sg(sum)}`; }
       }
     }
+    o.ph = C.packHint(en.q - (en.sys != null ? en.sys : o.sys), G.pack[row.code]);
     o.typo = C.typo(en.q, en.sys != null ? en.sys : o.sys, en.b, en.e, G.pack[row.code]);
     return o;
   }
@@ -549,6 +555,7 @@ const APP = (() => {
         fl.unshift(`<span class="pill ${closedRow ? 'done' : 'i'}">✓ ${md(ed)}${closedRow ? ' 마감' : ''}</span>`);
         if (o.v === 're') { fl.push(`<span class="pill red" title="${esc(o.why)}">재조사</span>`); cls = 'r-red'; cnt.red++; }
         if (o.typo && o.typo.length) { fl.push(`<span class="pill yel">${esc(o.typo.join(' · '))}</span>`); if (!cls) cls = 'r-yel'; cnt.yel++; }
+        if (o.ph) { fl.push(`<span class="pill yel">📦 ${esc(o.ph.text)}</span>`); if (!cls) cls = 'r-yel'; }
         if (r.dc && o.q > 0) { fl.push('<span class="pill gry">단종인데 수량 있음</span>'); cnt.gray++; }
         if (o.wait) fl.push(`<span class="pill gry">${esc(o.wait)}</span>`);
       } else { cnt.blank++; if (i < lastFilled) { fl.push('<span class="pill gry">빈칸으로 넘어감</span>'); cnt.gray++; if (!cls) cls = 'r-gry'; } }
@@ -629,9 +636,9 @@ const APP = (() => {
       const stp = r.st === 'todo' ? '<span class="pill wait">미진행</span>' : r.st === 'done' ? `<span class="pill i">${r.res}</span>` : `<span class="pill red">${r.res}</span>`;
       const third = r.st === 'cand' ? `<div class="d3"><button class="btn small ghost" data-d3="go">3차 조사로</button> <button class="btn small ghost" data-d3="ok">재조사 수량 반영</button></div>` : (re.d3 === 'go' ? `<div class="d3">3차 <input class="q" data-f="q3" inputmode="numeric" value="${v(re.q3)}" placeholder="수량"> <button class="row-del" data-d3="">취소</button></div>` : re.d3 === 'ok' ? `<div class="d3"><button class="row-del" data-d3="">판단 취소</button></div>` : '');
       return `<tr data-l="${esc(l)}" data-c="${esc(row.code)}" class="${r.st === 'cand' ? 'r-red' : ''}"><td>${esc(l)}<div class="sub">${esc(row.no)} · ${md(entDay(o.en))}</div>${open(x) ? '<span class="pill gry">마감 전</span>' : ''}</td><td><span class="code">${esc(row.code)}</span><div class="nm">${esc(row.name)}</div></td>` +
-        `<td class="num">${v(o.sys)}</td><td class="num">${v(o.q)}</td><td class="num">${o.e != null ? C.sg(o.e) : ''}${o.rate != null ? `<div class="sub">${o.rate.toFixed(0)}%</div>` : ''}</td><td class="why">${r.why.map(w => `<span class="pill ${w === '블랙리스트' ? 'pur' : 'o'}">${esc(w)}</span>`).join(' ')}${o.prev ? `<div class="sub">${o.prev.ym}: ${o.prev.re ? '재조사' : '반영'} ${o.prev.e != null ? C.sg(o.prev.e) || '0' : ''} ${esc(o.prev.cls || '')}</div>` : ''}</td>` +
+        `<td class="num">${v(o.sys)}</td><td class="num">${v(o.q)}</td><td class="num">${o.e != null ? C.sg(o.e) : ''}${o.rate != null ? `<div class="sub">${o.rate.toFixed(0)}%</div>` : ''}</td><td class="why">${r.why.map(w => `<span class="pill ${w === '블랙리스트' ? 'pur' : 'o'}">${esc(w)}</span>`).join(' ')}${o.ph ? `<div class="sub">📦 ${esc(o.ph.text)}</div>` : ''}${o.prev ? `<div class="sub">${o.prev.ym}: ${o.prev.re ? '재조사' : '반영'} ${o.prev.e != null ? C.sg(o.prev.e) || '0' : ''} ${esc(o.prev.cls || '')}</div>` : ''}</td>` +
         `<td><input class="q" data-f="q" inputmode="numeric" value="${v(re.q)}"></td><td class="num">${r.sys2 != null && re.q != null ? r.sys2 + `<div class="sub">${C.sg(r.e2) || '0'}</div>` : ''}</td><td>${stp}${third}</td>` +
-        `<td><select data-f="cls">${opt(re.cls)}</select>${sg && !re.cls ? `<button class="chip sg" data-sg="${esc(sg.cls)}" data-sgm="${esc(sg.memo)}">제안: 이전 조사 오류</button>` : ''}<input class="memo" data-f="memo" value="${esc(re.memo || '')}" placeholder="메모"></td>` +
+        `<td><select data-f="cls">${opt(re.cls)}</select>${sg && !re.cls ? `<button class="chip sg" data-sg="${esc(sg.cls)}" data-sgm="${esc(sg.memo)}">제안: 이전 조사 오류</button>` : ''}${o.ph && !re.cls ? `<button class="chip sg" data-sg="조사누락·카운트실수" data-sgm="${esc(o.ph.text)}">제안: ${esc(o.ph.text)}</button>` : ''}<input class="memo" data-f="memo" value="${esc(re.memo || '')}" placeholder="메모"></td>` +
         `<td><button class="row-del" data-x="1">빼기</button><div class="sub st"></div></td></tr>`;
     }).join('') || `<tr><td colspan="11" class="empty">${lineNames().length ? '재조사 대상이 없습니다. 초도 수량을 입력하면 기준에 따라 자동으로 올라옵니다.' : '조사 목록이 없습니다.'}</td></tr>`;
     $('reExcl').innerHTML = excl.length ? `<details><summary>뺀 것 ${excl.length}건</summary>` + excl.map(x => `<div class="exrow" data-l="${esc(x.l)}" data-c="${esc(x.row.code)}">${esc(x.l)} · <span class="code">${esc(x.row.code)}</span> ${esc(x.row.name)} · ${esc(x.o.why)} <button class="row-del" data-back="1">되돌리기</button></div>`).join('') + '</details>' : '';
