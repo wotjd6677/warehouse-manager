@@ -129,6 +129,7 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--soft))}
 .hqbox{background:var(--accent-soft);border-radius:6px;padding:10px}
 .pcell{display:flex;flex-direction:column;gap:4px;min-width:280px}.results.mini{margin:0;max-height:220px}.results.mini li{padding:5px 8px}
+.loginrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loginbox{max-width:420px;margin:30px auto;display:flex;flex-direction:column;gap:10px}.otheracct summary{cursor:pointer;color:var(--muted);font-size:12px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -157,7 +158,15 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
   </section>
 
   <section class="card ship" id="shipCard" aria-labelledby="shipH">
-    <div class="wonhead"><h2 id="shipH">출고 요청 <a class="sub" href="request.html" target="_blank" rel="noopener">본사 요청 화면 열기 ↗</a></h2><span class="sub" id="shipCnt">불러오는 중</span></div>
+    <div class="wonhead"><h2 id="shipH">출고 요청 <a class="sub" href="request.html" target="_blank" rel="noopener">본사 요청 화면 열기 ↗</a></h2><span class="sub" id="shipCnt"></span></div>
+    <div class="loginrow" id="shipLogin">
+      <span class="sub">출고 요청에는 받는 사람 연락처·주소가 있어 로그인해야 보여요. 한 번 로그인하면 이 PC에서는 계속 유지돼요.</span>
+      <input id="shipPw" type="password" placeholder="물류 계정 비밀번호" autocomplete="current-password" aria-label="물류 계정 비밀번호" style="width:200px">
+      <button class="btn small" id="shipLBtn" type="button">로그인</button>
+      <details class="otheracct"><summary>다른 계정으로</summary><input id="shipEmail" type="email" placeholder="이메일" aria-label="이메일"></details>
+      <span class="msg" id="shipLMsg"></span>
+    </div>
+    <div id="shipMain" hidden>
     <div class="uploads">
       <button class="btn" id="cjDl" type="button" disabled>CJ 등록 파일 받기</button>
       <label class="btn ghost" for="cjRes">CJ 결과 파일 올리기</label><input id="cjRes" type="file" accept=".xlsx,.xls" hidden>
@@ -166,6 +175,8 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
     <div class="tabs small" id="shipTabs" role="tablist"><button type="button" role="tab" data-t="todo">처리할 요청</button><button type="button" role="tab" data-t="file">송장 출력 중</button><button type="button" role="tab" data-t="sent">발송 완료</button><button type="button" role="tab" data-t="cancel">취소</button></div>
     <div class="tablewrap"><table class="shipt"><thead><tr><th>요청일 · 번호</th><th>방식</th><th>목적 · 요청 부서</th><th>받는 사람</th><th>상품</th><th>출고 창고</th><th>상태</th><th></th></tr></thead><tbody id="shipBody"></tbody></table></div>
     <div class="msg" id="shipMsg"></div>
+    </div>
+    <div class="sub" style="margin-top:6px"><span id="shipWho"></span> <button type="button" class="row-del" id="shipOut" hidden>로그아웃</button></div>
   </section>
 
   <div class="grid">
@@ -306,7 +317,9 @@ const app = initializeApp({
   messagingSenderId: "898278376972",
   appId: "1:898278376972:web:e4f7268a7ce787e15c9029"
 });
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 const fdb = getDatabase(app);
+const auth = getAuth(app);
 const ROOT = 'ledger';
 // ===== 출고 요청 공통 (본사 요청 페이지 + 기록부 물류 패널) =====
 const SHIP = (() => {
@@ -330,6 +343,9 @@ const SHIP = (() => {
   const maskName = s => { s = String(s || ''); return s.length <= 1 ? s : s.length === 2 ? s[0] + '*' : s[0] + '*'.repeat(s.length - 2) + s.slice(-1); };
   const trackUrl = t => 'https://trace.cjlogistics.com/next/tracking.html?wblNo=' + encodeURIComponent(String(t).replace(/[^0-9]/g, ''));
   const PURGE_DAYS = 30;
+  // 로그인 공용 계정 (Firebase Authentication > 사용자에 같은 이메일로 만들어 두기)
+  const HQ_EMAIL = 'hq@pocheon-ship.app', LOGI_EMAIL = 'logistics@pocheon-ship.app';
+  const hash = str => { let h = 2166136261 >>> 0; for (const ch of String(str)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
 
   function readSheet(buf) {
     const wb = XLSX.read(buf, { type: 'array' }); const ws = wb.Sheets[wb.SheetNames[0]];
@@ -351,7 +367,7 @@ const SHIP = (() => {
         for (const r of aoa.slice(hi + 1)) {
           const item = v(r, c.item), name = v(r, c.name); if (!item || !name) continue;
           const phone = v(r, c.phone), addr = v(r, c.addr), key = name + '|' + phone + '|' + addr;
-          if (!map.has(key)) map.set(key, { src: 'gb:' + key, extNo: '', orderer: '', name, phone, phone2: '', zip: '', addr, msg: '', items: [] });
+          if (!map.has(key)) map.set(key, { src: 'gb:' + hash(key), extNo: '', orderer: '', name, phone, phone2: '', zip: '', addr, msg: '', items: [] });
           map.get(key).items.push({ ext: item, extName: item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { brand: v(r, c.brand), item } });
         }
         return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', ships: [...map.values()] };
@@ -362,7 +378,7 @@ const SHIP = (() => {
         for (const r of aoa.slice(hi + 1)) {
           const name = v(r, c.name), db = v(r, c.db); if (!name || !(v(r, c.model) || v(r, c.pname))) continue;
           const key = db || (name + '|' + v(r, c.p1) + '|' + v(r, c.addr));
-          if (!map.has(key)) map.set(key, { src: 'km:' + key, extNo: db, orderer: v(r, c.orderer), name, phone: v(r, c.p1), phone2: v(r, c.p2), zip: v(r, c.zip), addr: v(r, c.addr), msg: v(r, c.msg), items: [] });
+          if (!map.has(key)) map.set(key, { src: 'km:' + (db || hash(key)), extNo: db, orderer: v(r, c.orderer), name, phone: v(r, c.p1), phone2: v(r, c.p2), zip: v(r, c.zip), addr: v(r, c.addr), msg: v(r, c.msg), items: [] });
           const model = v(r, c.model), opt = v(r, c.opt);
           map.get(key).items.push({ ext: model + (opt ? ' ' + opt : ''), extName: v(r, c.pname) || model, qty: parseInt(v(r, c.qty), 10) || 1, raw: { pname: v(r, c.pname), model, opt, abbr: v(r, c.abbr), ocode: v(r, c.ocode) } });
         }
@@ -418,7 +434,7 @@ const SHIP = (() => {
     const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
   const PII = ['phone', 'phone2', 'zip', 'addr', 'msg', 'orderer'];
-  return { METHODS, DESTS, reasonFor, STATUS, ymd, pad, newId, newNo, fbKey, partial, shipQty, maskName, trackUrl, PURGE_DAYS, readSheet, parseImport, cjRegisterAoa, parseCjResult, replyAoa, downloadAoa, PII, CJ_HEAD };
+  return { HQ_EMAIL, LOGI_EMAIL, hash, METHODS, DESTS, reasonFor, STATUS, ymd, pad, newId, newNo, fbKey, partial, shipQty, maskName, trackUrl, PURGE_DAYS, readSheet, parseImport, cjRegisterAoa, parseCjResult, replyAoa, downloadAoa, PII, CJ_HEAD };
 })();
 // 상품 매칭: 저장된 연결 → 옵션별칭 일치 → 모델명 → 상품명 비슷한 후보
 function shipMatcher(products, byCode) {
@@ -877,7 +893,7 @@ function parseLottePdf(pages) {
   let offTimer=null;
   onValue(ref(fdb,'.info/connected'),s=>{const b=$('banner');clearTimeout(offTimer);if(s.val()===true){b.hidden=true}else{offTimer=setTimeout(()=>{b.hidden=false;b.textContent='서버에 연결되지 않았어요. 인터넷 연결을 확인해주세요. 연결되면 자동으로 이어집니다.'},4000)}});
   // ================= 출고 요청 (물류 처리) =================
-  (function(){
+  function startShip(){
     let reqs=[], tab='todo', openId='';
     {const f=new Date();f.setDate(f.getDate()-62);
      onValue(query(ref(fdb,ROOT+'/requests'),orderByKey(),startAt('r'+f.getTime())),s=>{const v=s.val()||{};reqs=Object.values(v).filter(r=>r&&r.id);purge();renderShip()},()=>{});}
@@ -1042,8 +1058,15 @@ function parseLottePdf(pages) {
       fan['requests/'+r.id+'/photoCount']=(r.photoCount||0)+n;
       try{await update(ref(fdb,ROOT),fan);sMsg('검수 사진 '+n+'장을 올렸어요. 본사 요청 현황에서 볼 수 있어요.')}catch(e){sMsg('사진을 올리지 못했어요.',true)}}
     [...$('shipTabs').children].forEach(b=>b.onclick=()=>{tab=b.dataset.t;openId='';renderShip()});
-  })();
+  }
+  // 로그인해야 출고 요청(받는 사람 개인정보)이 보여요
+  {let started=false;
+   onAuthStateChanged(auth,u=>{$('shipLogin').hidden=!!u;$('shipMain').hidden=!u;$('shipWho').textContent=u?(u.email===SHIP.LOGI_EMAIL?'물류 계정':u.email===SHIP.HQ_EMAIL?'본사 계정':u.email)+'으로 로그인됨':'';$('shipOut').hidden=!u;
+     if(u&&!started){started=true;startShip()}});
+   const go=async()=>{const m=$('shipLMsg');m.className='msg';m.textContent='로그인 중';const em=$('shipEmail').value.trim()||SHIP.LOGI_EMAIL;
+     try{await signInWithEmailAndPassword(auth,em,$('shipPw').value);$('shipPw').value='';m.textContent=''}catch(e){m.className='msg err';m.textContent=/too-many/.test(e.code||'')?'여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해주세요.':'비밀번호가 맞지 않아요.'}};
+   $('shipLBtn').onclick=go;$('shipPw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)go()});
+   $('shipOut').onclick=()=>{signOut(auth).then(()=>location.reload())};}
 
-})();
-</script><style>@media print{#homeBtn{display:none!important}}</style><a id="homeBtn" href="../" title="프로그램 선택 화면으로" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:#111214;color:#fff;font:600 14px/1 Pretendard,'Malgun Gothic',sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.85">← 첫 화면</a>
+})();</script><style>@media print{#homeBtn{display:none!important}}</style><a id="homeBtn" href="../" title="프로그램 선택 화면으로" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:#111214;color:#fff;font:600 14px/1 Pretendard,'Malgun Gothic',sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.85">← 첫 화면</a>
 </body></html>
