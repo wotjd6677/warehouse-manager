@@ -131,6 +131,7 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
 .pcell{display:flex;flex-direction:column;gap:4px;min-width:280px}.results.mini{margin:0;max-height:220px}.results.mini li{padding:5px 8px}
 .loginrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loginbox{max-width:420px;margin:30px auto;display:flex;flex-direction:column;gap:10px}.otheracct summary{cursor:pointer;color:var(--muted);font-size:12px}
 .itemsites .irow{display:flex;gap:6px;align-items:center;margin-bottom:3px}.sitesel{width:auto;font-size:12px;padding:3px 6px;flex:0 0 auto}
+td.acts{white-space:nowrap}td.acts .photobtn{display:block;margin-top:6px;font-size:12px;padding:4px 8px;text-align:center}
 
 </style></head><body><div class="wrap">
   <header>
@@ -948,14 +949,17 @@ function parseLottePdf(pages) {
         const progBox=el('div',{});if(r.method==='parcel'&&sitesOf(r).length>1||r.prog)sitesOf(r).forEach(s=>{const p=prog(r,s);progBox.appendChild(el('div',{class:'code',text:s+' '+(p==='sent'?'발송 '+((r.trk||{})[s]||''):p==='file'?'송장 출력 중':'대기')}))});
         const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
         const tog=el('button',{type:'button',class:'row-del',text:openId===r.id?'닫기':locked?'보기':'처리'});tog.onclick=()=>{openId=openId===r.id?'':r.id;renderShip()};
+        // 검수 사진: 처리 단계와 상관없이 (발송 완료 뒤에도) 바로 올릴 수 있게
+        const rp=el('input',{type:'file',accept:'image/*,.heic,.heif',multiple:'',hidden:'',id:'rp_'+r.id});rp.onchange=()=>{const fs=[...rp.files];rp.value='';uploadPhotos(r,fs)};
+        const rpl=r.status!=='cancel'?el('label',{class:'btn ghost small photobtn',for:'rp_'+r.id,text:r.photoCount?'사진 추가 ('+r.photoCount+')':'검수 사진'}):null;
         const tr=el('tr',{class:(r.method==='bulk'?'bulkrow':'')+(short?' shortrow':'')},[
           el('td',{class:'code',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())+'\n'+r.no}),
           el('td',{},[el('span',{class:mcls,text:SHIP.METHODS[r.method]})]),
           el('td',{},[el('div',{text:r.purpose}),el('div',{class:'code',text:r.by||''})]),
           el('td',{},[el('div',{text:r.purgedAt?SHIP.maskName(r.name):r.name}),r.batch?el('div',{class:'code',text:r.batch.title}):null]),
           el('td',{},[itemsBox]),
-          el('td',{},[el('span',{class:'pill '+stC,text:stT}),progBox,!r.prog&&r.tracking?el('div',{class:'code',text:r.tracking}):null,r.photoCount?el('div',{class:'code',text:'사진 '+r.photoCount}):null]),
-          el('td',{},[tog])]);
+          el('td',{},[el('span',{class:'pill '+stC,text:stT}),progBox,!r.prog&&r.tracking?el('div',{class:'code',text:r.tracking}):null,]),
+          el('td',{class:'acts'},[tog,rpl,rp])]);
         tr.querySelector('td').style.whiteSpace='pre';
         tb.appendChild(tr);
         if(openId===r.id)tb.appendChild(el('tr',{class:'detail'},[el('td',{colspan:'9'},[detail(r)])]));
@@ -987,9 +991,9 @@ function parseLottePdf(pages) {
       form.append(inp('smemo','발송 메모 (본사에 보임, 선택)',r.shipMemo));
       box.appendChild(form);
       // 검수 사진
-      const ph=el('div',{class:'uploads'});const pf=el('input',{type:'file',accept:'image/*',multiple:'',hidden:'',id:'ph_'+r.id});
+      const ph=el('div',{class:'uploads'});const pf=el('input',{type:'file',accept:'image/*,.heic,.heif',multiple:'',hidden:'',id:'ph_'+r.id});
       ph.append(el('label',{class:'btn ghost small',for:'ph_'+r.id,text:'검수 사진 올리기'}),pf,el('span',{class:'sub',text:r.photoCount?'올린 사진 '+r.photoCount+'장':'샘플은 MD파트가 검수 사진을 확인해요.'}));
-      pf.onchange=()=>uploadPhotos(r,[...pf.files]);box.appendChild(ph);
+      pf.onchange=()=>{const fs=[...pf.files];pf.value='';uploadPhotos(r,fs)};box.appendChild(ph);
       // 버튼
       const acts=el('div',{class:'uploads'});
       if(!locked){
@@ -1072,12 +1076,24 @@ function parseLottePdf(pages) {
       try{await update(ref(fdb,ROOT),fan);sMsg('송장번호 '+nreq+'건을 짝지어 발송 처리했어요. 기록부 출고 '+nled+'건 추가.'+(part?' 다른 창고 송장이 아직 남은 요청 '+part+'건.':'')+(miss?' 짝을 못 찾은 줄 '+miss+'개.':'')+(noSite?' 창고가 정해지지 않은 요청 '+noSite+'건은 건너뛰었어요.':''));if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(err){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 올려주세요.',true)}};
     // 검수 사진 (줄여서 저장)
-    function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const M=1280;let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,M/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))};img.onerror=()=>{URL.revokeObjectURL(u);rej()};img.src=u})}
-    async function uploadPhotos(r,files){files=files.filter(f=>/^image\//.test(f.type)).slice(0,Math.max(0,8-(r.photoCount||0)));if(!files.length)return sMsg('사진은 요청 하나에 8장까지 올릴 수 있어요.',true);
-      sMsg('사진 올리는 중');const fan={};let n=0;
-      for(const f of files){try{const data=await shrink(f);const pid='p'+Date.now()+(n++);fan['reqPhotos/'+r.id+'/'+pid]={at:Date.now(),by:me(),data}}catch(e){}}
+    function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{try{const M=1280;let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,M/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))}catch(e){URL.revokeObjectURL(u);rej(e)}};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};img.src=u})}
+    const readRaw=f=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(f)});
+    const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name||'');
+    const isHeic=f=>/heic|heif/i.test(f.type)||/\.(heic|heif)$/i.test(f.name||'');
+    async function uploadPhotos(r,files){
+      const left=Math.max(0,8-(r.photoCount||0));const imgs=files.filter(isImg);
+      if(!imgs.length)return sMsg('사진 파일이 아니에요. JPG나 PNG 사진을 골라주세요.',true);
+      if(!left)return sMsg('사진은 요청 하나에 8장까지 올릴 수 있어요.',true);
+      sMsg('사진 올리는 중');const fan={};let n=0;const bad=[];
+      for(const f of imgs.slice(0,left)){let data='';
+        try{data=await shrink(f)}catch(e){
+          if(!isHeic(f)&&/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<1.5e6){try{data=await readRaw(f)}catch(e2){}}}
+        if(!data||!/^data:image\/(jpeg|png|webp);base64,/.test(data)){bad.push(f.name+(isHeic(f)?' (아이폰 HEIC 형식)':''));continue}
+        const pid='p'+Date.now()+(n++);fan['reqPhotos/'+r.id+'/'+pid]={at:Date.now(),by:me(),data}}
+      if(!n)return sMsg('사진을 읽지 못했어요: '+bad.join(', ')+'. 아이폰 사진(HEIC)이면 카카오톡 등으로 PC에 받아 JPG로 저장하거나, 아이폰 설정 > 카메라 > 포맷 > "높은 호환성"으로 바꿔 찍어주세요.',true);
       fan['requests/'+r.id+'/photoCount']=(r.photoCount||0)+n;
-      try{await update(ref(fdb,ROOT),fan);sMsg('검수 사진 '+n+'장을 올렸어요. 본사 요청 현황에서 볼 수 있어요.')}catch(e){sMsg('사진을 올리지 못했어요.',true)}}
+      try{await update(ref(fdb,ROOT),fan);sMsg('검수 사진 '+n+'장을 올렸어요. 본사 요청 현황에서 볼 수 있어요.'+(bad.length?' 읽지 못한 사진: '+bad.join(', '):'')+(imgs.length>left?' (8장 넘는 사진은 빠졌어요)':''))}
+      catch(e){sMsg(/permission|PERMISSION/i.test(String(e&&(e.code||e.message)))?'로그인이 풀려서 사진을 저장하지 못했어요. 출고 요청 칸에서 다시 로그인해 주세요.':'사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요. ('+String(e&&(e.code||e.message)||'').slice(0,60)+')',true)}}
     [...$('shipTabs').children].forEach(b=>b.onclick=()=>{tab=b.dataset.t;openId='';renderShip()});
   }
   // 로그인해야 출고 요청(받는 사람 개인정보)이 보여요
