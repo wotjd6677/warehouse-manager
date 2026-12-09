@@ -56,9 +56,12 @@ input.q{width:64px;text-align:right;font-family:var(--f-mono);padding:5px 6px}in
 tr.r-red td{background:var(--red-soft)}tr.r-yel td{background:var(--yel-soft)}tr.r-gry td{background:var(--soft)}tr.dirty td:first-child{box-shadow:inset 3px 0 0 var(--accent)}tr.bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 #reBody select{min-width:150px;padding:5px 6px;font-size:13px}#reBody td{vertical-align:top}.why{max-width:240px}.d3{margin-top:4px;font-size:12px}
 .row-del,#reBody td:first-child{white-space:nowrap}
+.chk.mini{padding:3px 8px;font-size:12px;border-radius:999px}
 .exrow{font-size:12px;padding:4px 0;border-bottom:1px solid var(--line)}
 table.st td:first-child{font-weight:500}
 #login{max-width:340px;margin:12vh auto}#login .btn{width:100%;margin-top:10px}#login label{margin-top:10px}
+body.nobox #v-input th.bx,body.nobox #inBody td:nth-child(4),body.nobox #inBody td:nth-child(5),body.nobox #v-input th:nth-child(7),body.nobox #inBody td.tot{display:none}
+body.nobox input.q{width:84px}
 #printArea{display:none}
 @media print{
   @page{size:A4;margin:10mm}
@@ -70,6 +73,7 @@ table.st td:first-child{font-weight:500}
   .sheet th,.sheet td{border:1px solid #000;padding:1.2mm 1.5mm;height:8mm;background:#fff!important;color:#000;position:static}
   .sheet th{font-weight:700;text-align:center}.sheet td.c{font-family:Consolas,monospace;font-size:9pt;white-space:nowrap}.sheet td.n{text-align:right}
   .sheet th:nth-child(1){width:10mm}.sheet th:nth-child(2){width:25mm}.sheet th:nth-child(4),.sheet th:nth-child(5){width:17mm}.sheet th:nth-child(6){width:17mm}.sheet th:nth-child(7){width:26mm}.sheet th:nth-child(8){width:11mm}
+  .sheet.nb th:nth-child(4){width:22mm}.sheet.nb th:nth-child(5){width:18mm}.sheet.nb th:nth-child(6){width:30mm}.sheet.nb th:nth-child(7){width:11mm}.sheet.nb th:nth-child(8){width:auto}
   .sheet.re th:nth-child(4){width:15mm}.sheet.re th:nth-child(5),.sheet.re th:nth-child(6){width:13mm}.sheet.re th:nth-child(7){width:20mm}.sheet.re th:nth-child(8){width:34mm}
   thead{display:table-header-group}tr{break-inside:avoid}
 }
@@ -88,16 +92,17 @@ table.st td:first-child{font-weight:500}
 <table class="kv"><tbody id="prepStat"></tbody></table></div>
 <div class="card"><h2>이번 달 조사 목록 <button class="btn ghost small" id="ymCopy" style="float:right">지난달 목록 가져오기</button></h2><div class="tablewrap"><table><thead><tr><th>세부라인</th><th>비교 대상</th><th class="num">줄 수</th><th class="num">입력</th><th></th></tr></thead><tbody id="lineList"></tbody></table></div></div>
 <div class="card"><h2>재조사 판정 기준 <span class="sub">소싱파트 기준 · 숫자를 바꾸면 입력 화면의 빨강 표시와 재조사 리스트가 같이 바뀝니다</span></h2><div id="cfgBox"></div><button class="btn small" id="cfgSave">기준 저장</button><div class="msg" id="cfgMsg"></div></div>
+<div class="card"><h2>일별 마감 기록</h2><div class="tablewrap"><table><thead><tr><th>날짜</th><th class="num">입력</th><th class="num">재조사 대상</th><th>세부라인</th><th>마감</th></tr></thead><tbody id="dayList"></tbody></table></div></div>
 <div class="card"><h2>월 마감</h2><div class="sub">조사가 끝나면 눌러 주세요. 이번 달 결과가 이력에 들어가 다음 달의 "이전 조사 이력"과 블랙리스트에 쓰입니다.</div><button class="btn small" id="closeBtn" style="margin-top:8px">이번 달 마감 → 이력에 반영</button> <span class="sub" id="closeInfo"></span><div class="msg" id="closeMsg"></div></div>
 </section>
 
-<section class="view" id="v-print" hidden><div class="card"><h2>조사지 출력 <span class="sub">전산 수량은 찍히지 않습니다 · 블랙리스트 SKU는 비고에 "★팀장 조사"</span></h2><div id="printLines"></div><button class="btn ghost small" id="printAll">전체 선택</button> <button class="btn" id="printBtn">선택한 라인 출력</button><div class="msg" id="printMsg"></div></div></section>
+<section class="view" id="v-print" hidden><div class="card"><h2>조사지 출력 <span class="sub">전산 수량은 찍히지 않습니다 · 블랙리스트 SKU는 비고에 "★팀장 조사"</span></h2><div id="printLines"></div><label class="chk" style="display:inline-flex;margin-right:8px"><input type="checkbox" id="printLeft" checked> 아직 조사 안 한 줄만</label><button class="btn ghost small" id="printAll">전체 선택</button> <button class="btn" id="printBtn">선택한 라인 출력</button><div class="msg" id="printMsg"></div></div></section>
 
 <section class="view" id="v-input" hidden><div class="card">
-<div class="toolbar"><label>세부라인<span id="inLineBox"></span></label><label>조사자<input id="inBy" placeholder="이름" style="width:120px"></label><span class="sub grow" id="inStock"></span></div>
-<div class="sub">숫자를 적고 Enter → 저장하고 다음 줄. 박스 수는 입수량이 있어야 합계가 계산됩니다(입수 칸에 한 번 적으면 기억).</div>
+<div class="toolbar"><label>세부라인<span id="inLineBox"></span></label><label>조사자<input id="inBy" placeholder="이름" style="width:120px"></label><span class="sub grow" id="inStock"></span><span id="dayInfo" style="font-size:13px"></span><button class="btn small" id="dayClose">오늘 입력 마감</button></div>
+<div class="sub" id="inHelp"></div>
 <div id="inSum"></div>
-<div class="tablewrap intable"><table><thead><tr><th class="num">번호</th><th>상품코드</th><th>옵션명</th><th>박스</th><th>입수</th><th>낱개</th><th class="num">합계</th><th class="num">전산</th><th class="num">오차</th><th class="num">금액</th><th>표시</th><th>비고</th></tr></thead><tbody id="inBody"></tbody></table></div></div></section>
+<div class="tablewrap intable"><table><thead><tr><th class="num">번호</th><th>상품코드</th><th>옵션명</th><th class="bx">박스</th><th class="bx">입수</th><th id="thEa">수량</th><th class="num">합계</th><th class="num">전산</th><th class="num">오차</th><th class="num">금액</th><th>표시</th><th>비고</th></tr></thead><tbody id="inBody"></tbody></table></div></div></section>
 
 <section class="view" id="v-re" hidden><div class="card">
 <div class="toolbar"><label>세부라인<span id="reLineBox"></span></label><label>재조사자<input id="reBy" placeholder="이름" style="width:120px"></label><span class="grow"></span><button class="btn ghost small" id="rePrint">재조사지 출력</button><button class="btn ghost small" id="reXlsx">재조사 파일(엑셀)</button></div>
@@ -170,6 +175,7 @@ const CORE = (() => {
     const a = sheets[0].aoa;
     for (let i = 0; i < Math.min(6, a.length); i++) {
       const h = a[i].map(hd);
+      if (h.includes('입수량') && h.some(x => /상품코드$/.test(x))) return 'pack';
       if (h.includes('사방넷상품코드')) return 'survey';
       if (h.includes('창고') && h.includes('상품코드') && h.includes('현재고')) return 'stock';
       if (h.includes('상품코드') && h.includes('입수량')) return 'pack';
@@ -308,8 +314,11 @@ const APP = (() => {
 
   let store, ym = '', tab = 'prep';
   const G = { cfg: Object.assign({}, C.DEF_CFG), cost: {}, pack: {}, hist: {}, months: {}, costInfo: null };
-  const M = { lines: {}, stock: null, ent: {}, re: {}, closed: null };   // 선택한 달
-  let offs = [], BL = { set: {}, months: [] }, curLine = '', reLine = '', filt = 'all';
+  const M = { lines: {}, stock: null, ent: {}, re: {}, closed: null, days: {} };   // 선택한 달
+  let offs = [], BL = { set: {}, months: [] }, curLine = '', reLine = '', filt = 'all', hideClosed = true;
+  const dayStr = t => { const d = new Date(t || Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const entDay = en => en ? (en.d || (en.t ? dayStr(en.t) : '')) : '';
+  const md = d => d ? +d.slice(5, 7) + '/' + +d.slice(8, 10) : '';
 
   // ---------- 불러오기 ----------
   async function start(s) {
@@ -329,12 +338,13 @@ const APP = (() => {
     offs.forEach(f => f()); offs = [];
     ym = m; ls.set('count-ym', ym);
     const [lines, stock, closed] = await Promise.all([store.get(`m/${ym}/lines`), store.get(`m/${ym}/stock`), store.get(`m/${ym}/closed`)]);
-    M.lines = lines || {}; M.stock = stock || null; M.closed = closed || null; M.ent = {}; M.re = {};
+    M.lines = lines || {}; M.stock = stock || null; M.closed = closed || null; M.ent = {}; M.re = {}; M.days = {};
     BL = C.blacklist(G.hist, ym);
     index();
     offs.push(store.on(`m/${ym}/ent`, v => { M.ent = v || {}; refresh(); }));
+    offs.push(store.on(`m/${ym}/days`, v => { M.days = v || {}; refresh(); }));
     offs.push(store.on(`m/${ym}/re`, v => { M.re = v || {}; refresh(); }));
-    renderMonthSel(); render();
+    applyBox(); renderMonthSel(); render();
   }
   const lineNames = () => Object.keys(M.lines).sort((a, b) => C.lineOrder(a) - C.lineOrder(b) || a.localeCompare(b));
   const rowsOf = l => (M.lines[l] && M.lines[l].rows) || [];
@@ -406,6 +416,7 @@ const APP = (() => {
     const keys = Object.keys(G.months).sort(); if (!keys.includes(ym)) keys.push(ym);
     $('ymSel').innerHTML = keys.map(k => `<option ${k === ym ? 'selected' : ''}>${k}</option>`).join('');
   }
+  function applyBox() { document.body.classList.toggle('nobox', !G.cfg.box); const h = $('thEa'); if (h) h.textContent = G.cfg.box ? '낱개' : '수량'; $('inHelp').textContent = G.cfg.box ? '숫자를 적고 Enter → 저장하고 다음 줄. 박스 수는 입수량이 있어야 합계가 계산됩니다(입수 칸에 한 번 적으면 기억).' : '수량을 적고 Enter → 저장하고 다음 줄. ↑↓ 키로도 이동합니다.'; }
   function setTab(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); document.querySelectorAll('.view').forEach(v => v.hidden = v.id !== 'v-' + t); render(); }
   function render() { ({ prep: renderPrep, print: renderPrint, input: renderInput, re: renderRe, result: renderResult, hist: renderHist })[tab](); }
   function refresh() { if (tab === 'input') updInput(); else if (tab === 'prep' || tab === 'print') render(); else if (tab === 're' && !document.activeElement.closest('#reBody')) renderRe(); else if (tab === 'result') renderResult(); }
@@ -421,11 +432,13 @@ const APP = (() => {
       ['사방넷 재고(전산)', st ? `${esc(st.file || '')} · ${dt(st.at)} 올림 · ${st.n.toLocaleString()}줄` : '없음 — 14시 출고마감 후 내려받은 재고현황조회 I', !!st],
       ['원가(기말재고)', G.costInfo ? `${esc(G.costInfo.file || '')} · ${Object.keys(G.cost).length.toLocaleString()}개 품목` : '없음', !!G.costInfo],
       ['이력', hm.length ? `${hm.join(', ')} · ${Object.keys(G.hist).length.toLocaleString()} SKU · 블랙리스트 ${Object.keys(BL.set).length}` : '없음', hm.length],
-      ['입수량', Object.keys(G.pack).length ? `${Object.keys(G.pack).length.toLocaleString()}개 품목` : '없음 — 입력 화면에서 줄마다 적거나, 상품코드·입수량 칸이 있는 엑셀을 올리면 됩니다', Object.keys(G.pack).length]
+      ['입수량', Object.keys(G.pack).length ? `${Object.keys(G.pack).length.toLocaleString()}개 품목` : '없음 — 수량만 적는 지금 방식에서는 필요 없습니다', Object.keys(G.pack).length]
     ].map(r => `<tr><th>${r[0]}</th><td><span class="dot ${r[2] ? 'on' : ''}"></span>${r[1]}</td></tr>`).join('');
     $('lineList').innerHTML = n.length ? n.map(l => { const rows = rowsOf(l), done = rows.filter(r => { const e = entOf(l, r.code); return e && e.q != null; }).length; return `<tr><td>${esc(l)}</td><td>${C.lineWh(l) === '3pl' ? '3PL (비교 안 함)' : '사방넷 ' + C.lineWh(l) + '창고'}</td><td class="num">${rows.length}</td><td class="num">${done}</td><td><button class="row-del" data-del="${esc(l)}">목록 삭제</button></td></tr>`; }).join('') : '<tr><td colspan="5" class="empty">조사 파일을 올리면 세부라인별 목록이 만들어집니다.</td></tr>';
     const c = G.cfg;
-    $('cfgBox').innerHTML = `<label>오차 수량 (이상)<input type="number" id="c_qty" value="${c.qty}"></label><label>오차율 % (이상)<input type="number" id="c_rate" value="${c.rate}"></label><label>전산 음수: 실사 (이상)<input type="number" id="c_neg" value="${c.neg}"></label><label>전산 0: 실사 (이상)<input type="number" id="c_zero" value="${c.zero}"></label><label>그린 합산 허용 (±)<input type="number" id="c_green" value="${c.green}"></label><label>전산 수량<select id="c_field"><option value="sum" ${c.field === 'sum' ? 'selected' : ''}>현재고 합계</option><option value="avail" ${c.field === 'avail' ? 'selected' : ''}>현재고 가용</option></select></label>`;
+    $('cfgBox').innerHTML = `<label>오차 수량 (이상)<input type="number" id="c_qty" value="${c.qty}"></label><label>오차율 % (이상)<input type="number" id="c_rate" value="${c.rate}"></label><label>전산 음수: 실사 (이상)<input type="number" id="c_neg" value="${c.neg}"></label><label>전산 0: 실사 (이상)<input type="number" id="c_zero" value="${c.zero}"></label><label>그린 합산 허용 (±)<input type="number" id="c_green" value="${c.green}"></label><label>전산 수량<select id="c_field"><option value="sum" ${c.field === 'sum' ? 'selected' : ''}>현재고 합계</option><option value="avail" ${c.field === 'avail' ? 'selected' : ''}>현재고 가용</option></select></label><label>수량 적는 방식<select id="c_box"><option value="0" ${!c.box ? 'selected' : ''}>수량만 (지금 방식)</option><option value="1" ${c.box ? 'selected' : ''}>박스 수 + 낱개</option></select></label>`;
+    const ds = Object.keys(M.days).sort();
+    $('dayList').innerHTML = ds.length ? ds.map(d => { const x = M.days[d]; return `<tr><td>${d}</td><td class="num">${x.n}</td><td class="num">${x.re}</td><td>${esc(Object.entries(x.lines || {}).map(([l, n]) => l + ' ' + n).join(', '))}</td><td>${dt(x.t)} ${esc(x.by || '')}</td></tr>`; }).join('') : '<tr><td colspan="5" class="empty">아직 마감한 날이 없습니다. ③ 수량 입력에서 그날 입력이 끝나면 "오늘 입력 마감"을 누릅니다.</td></tr>';
     $('closeInfo').textContent = M.closed ? `${dt(M.closed)}에 마감해서 이력에 반영했습니다. 다시 누르면 지금 결과로 덮어씁니다.` : '';
   }
   async function readFile(f) {
@@ -462,7 +475,7 @@ const APP = (() => {
   }
   async function saveCfg() {
     for (const k of ['qty', 'rate', 'neg', 'zero', 'green']) { const v = Number($('c_' + k).value); if (isFinite(v) && v >= 0) G.cfg[k] = v; }
-    G.cfg.field = $('c_field').value; await store.set('cfg', G.cfg); msg('cfgMsg', '기준을 저장했습니다. 모든 화면에 바로 적용됩니다.');
+    G.cfg.field = $('c_field').value; G.cfg.box = $('c_box').value === '1' ? 1 : 0; applyBox(); await store.set('cfg', G.cfg); msg('cfgMsg', '기준을 저장했습니다. 모든 화면에 바로 적용됩니다.');
   }
   async function closeMonth() {
     let n = 0, pend = 0; const up = {};
@@ -479,17 +492,20 @@ const APP = (() => {
   // ---------- ② 조사지 출력 ----------
   function renderPrint() {
     const n = lineNames();
-    $('printLines').innerHTML = n.length ? n.map(l => `<label class="chk"><input type="checkbox" value="${esc(l)}"> ${esc(l)} <span class="sub">${rowsOf(l).length}줄</span></label>`).join('') : '<div class="empty">조사 목록이 없습니다. ① 준비에서 조사 파일을 올려 주세요.</div>';
+    const left = l => rowsOf(l).filter(r => { const e = entOf(l, r.code); return !(e && e.q != null); }).length; const keep = new Set([...document.querySelectorAll('#printLines input:checked')].map(i => i.value));
+    $('printLines').innerHTML = n.length ? n.map(l => `<label class="chk"><input type="checkbox" value="${esc(l)}" ${keep.has(l) ? 'checked' : ''}> ${esc(l)} <span class="sub">남은 ${left(l)} / ${rowsOf(l).length}줄</span></label>`).join('') : '<div class="empty">조사 목록이 없습니다. ① 준비에서 조사 파일을 올려 주세요.</div>';
   }
   function sheetHtml(title, rows, markBlack, l) {
-    return `<section class="sheet"><h3>${esc(title)}<span>조사일 ____월 ____일 &nbsp; 조사자 ____________</span></h3><table><thead><tr><th>번호</th><th>상품코드</th><th>옵션명</th><th>박스 수</th><th>낱개</th><th>조사자</th><th>비고</th><th>단종</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td>${esc(r.no)}</td><td class="c">${esc(r.code)}</td><td>${esc(r.name)}</td><td></td><td></td><td></td><td>${markBlack && BL.set[C.hkey(r.code, r.l || l)] ? '★팀장 조사' : ''}</td><td>${r.dc ? '단종' : ''}</td></tr>`).join('') + '</tbody></table></section>';
+    return `<section class="sheet ${G.cfg.box ? '' : 'nb'}"><h3>${esc(title)}<span>조사일 ____월 ____일 &nbsp; 조사자 ____________</span></h3><table><thead><tr><th>번호</th><th>상품코드</th><th>옵션명</th>${G.cfg.box ? '<th>박스 수</th><th>낱개</th>' : '<th>수량</th>'}<th>조사자</th><th>비고</th><th>단종</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td>${esc(r.no)}</td><td class="c">${esc(r.code)}</td><td>${esc(r.name)}</td>${G.cfg.box ? '<td></td>' : ''}<td></td><td></td><td>${markBlack && BL.set[C.hkey(r.code, r.l || l)] ? '★팀장 조사' : ''}</td><td>${r.dc ? '단종' : ''}</td></tr>`).join('') + '</tbody></table></section>';
   }
   function doPrint(html) { $('printArea').innerHTML = html; window.print(); }
   function printSheets() {
     const sel = [...document.querySelectorAll('#printLines input:checked')].map(i => i.value);
     if (!sel.length) return msg('printMsg', '출력할 세부라인을 골라 주세요.', 1);
-    doPrint(sel.map(l => sheetHtml(`${ym} 재고조사 · ${l}`, rowsOf(l), true, l)).join(''));
+    const only = $('printLeft').checked, pick = l => only ? rowsOf(l).filter(r => { const e = entOf(l, r.code); return !(e && e.q != null); }) : rowsOf(l);
+    const use = sel.filter(l => pick(l).length); if (!use.length) return msg('printMsg', '선택한 라인은 모두 조사했습니다. 전부 다시 뽑으려면 "아직 조사 안 한 줄만"을 끄세요.', 1);
+    msg('printMsg', ''); doPrint(use.map(l => sheetHtml(`${ym} 재고조사 · ${l}${only && pick(l).length < rowsOf(l).length ? ' (남은 줄)' : ''}`, pick(l), true, l)).join(''));
   }
 
   // ---------- ③ 입력 ----------
@@ -515,7 +531,7 @@ const APP = (() => {
     return { b, e, q: (b || 0) * (p || 0) + (e || 0) };
   }
   function updInput() {
-    const rows = rowsOf(curLine), cnt = { red: 0, yel: 0, pur: 0, gray: 0, blank: 0, done: 0 };
+    const rows = rowsOf(curLine), cnt = { red: 0, yel: 0, pur: 0, gray: 0, blank: 0, done: 0, closed: 0, today: 0 };
     let lastFilled = -1; rows.forEach((r, i) => { const e = entOf(curLine, r.code); if (e && e.q != null) lastFilled = i; });
     document.querySelectorAll('#inBody tr[data-i]').forEach(tr => {
       const i = +tr.dataset.i, r = rows[i]; if (!r) return;
@@ -523,8 +539,10 @@ const APP = (() => {
       if (!focus && !dirty) { tr.querySelector('[data-f=b]').value = en && en.b != null ? en.b : ''; tr.querySelector('[data-f=e]').value = en && en.e != null ? en.e : ''; tr.querySelector('[data-f=m]').value = (en && en.memo) || ''; }
       const pe = tr.querySelector('[data-f=p]'); if (document.activeElement !== pe) pe.value = G.pack[r.code] || '';
       const fl = []; let cls = '';
+      const ed = entDay(en), closedRow = o.q != null && !!M.days[ed];
       if (o.q != null) {
-        cnt.done++;
+        cnt.done++; if (closedRow) cnt.closed++; else if (ed === dayStr()) cnt.today++;
+        fl.unshift(`<span class="pill ${closedRow ? 'done' : 'i'}">✓ ${md(ed)}${closedRow ? ' 마감' : ''}</span>`);
         if (o.v === 're') { fl.push(`<span class="pill red" title="${esc(o.why)}">재조사</span>`); cls = 'r-red'; cnt.red++; }
         if (o.typo && o.typo.length) { fl.push(`<span class="pill yel">${esc(o.typo.join(' · '))}</span>`); if (!cls) cls = 'r-yel'; cnt.yel++; }
         if (r.dc && o.q > 0) { fl.push('<span class="pill gry">단종인데 수량 있음</span>'); cnt.gray++; }
@@ -539,10 +557,20 @@ const APP = (() => {
       tr.querySelector('.amt').textContent = o.amt ? won(o.amt) : '';
       tr.querySelector('.flag').innerHTML = fl.join(' ');
       tr.dataset.k = o.q == null ? 'blank' : o.v === 're' ? 'red' : (o.typo && o.typo.length) ? 'yel' : 'ok';
-      tr.hidden = !(filt === 'all' || tr.dataset.k === filt || (filt === 'pur' && (o.black || pv)));
+      tr.hidden = !(filt === 'all' || tr.dataset.k === filt || (filt === 'pur' && (o.black || pv))) || (hideClosed && closedRow && filt === 'all' && !focus);
     });
-    $('inSum').innerHTML = [['all', `전체 ${rows.length}`], ['red', `🔴 재조사 ${cnt.red}`], ['yel', `🟡 오타 의심 ${cnt.yel}`], ['pur', `🟣 이력 ${cnt.pur}`], ['blank', `빈칸 ${cnt.blank}`]].map(([k, t]) => `<button class="chip ${filt === k ? 'on' : ''}" data-filt="${k}">${t}</button>`).join('') + `<span class="sub">입력 ${cnt.done}/${rows.length}${cnt.gray ? ' · ⚪ 확인 ' + cnt.gray : ''}</span>`;
+    $('inSum').innerHTML = [['all', `전체 ${rows.length}`], ['red', `🔴 재조사 ${cnt.red}`], ['yel', `🟡 오타 의심 ${cnt.yel}`], ['pur', `🟣 이력 ${cnt.pur}`], ['blank', `빈칸 ${cnt.blank}`]].map(([k, t]) => `<button class="chip ${filt === k ? 'on' : ''}" data-filt="${k}">${t}</button>`).join('') + `<span class="sub">입력 ${cnt.done}/${rows.length}${cnt.gray ? ' · ⚪ 확인 ' + cnt.gray : ''}</span>` + (cnt.closed ? `<label class="chk mini"><input type="checkbox" id="hideClosed" ${hideClosed ? 'checked' : ''}> 마감한 ${cnt.closed}줄 숨기기</label>` : '');
+    dayInfo();
   }
+  function todayStat() { const t = dayStr(), st = { n: 0, re: 0, yel: 0, skip: 0, lines: {} };
+    for (const l of lineNames()) { const rows = rowsOf(l); let last = -1, touched = false; rows.forEach((r, i) => { const e = entOf(l, r.code); if (e && e.q != null) { last = i; if (entDay(e) === t) touched = true; } });
+      rows.forEach((r, i) => { const e = entOf(l, r.code); if (!(e && e.q != null)) { if (touched && i < last) st.skip++; return; } if (entDay(e) !== t) return; const o = calc(l, r); st.n++; st.lines[l] = (st.lines[l] || 0) + 1; if (o.v === 're' && (reOf(l, r.code) || {}).on !== 0) st.re++; if (o.typo && o.typo.length) st.yel++; }); }
+    return st; }
+  function dayInfo() { const t = dayStr(), st = todayStat(), c = M.days[t]; $('dayInfo').innerHTML = `오늘(${md(t)}) 입력 <b>${st.n}</b>줄 · 재조사 대상 ${st.re}` + (c ? ` · <span class="pill done">${dt(c.t)} 마감</span>${st.n > c.n ? ` <span class="need">마감 뒤 ${st.n - c.n}줄 추가 — 다시 마감해 주세요</span>` : ''}` : st.n ? ' · <span class="need">마감 전</span>' : ''); }
+  async function closeDay() { const t = dayStr(), st = todayStat(); if (!st.n) return alert('오늘 입력한 줄이 없습니다.');
+    const warn = [st.yel ? `· 오타 의심 ${st.yel}줄 (노란색)` : '', st.skip ? `· 중간에 건너뛴 빈칸 ${st.skip}줄 — 안 센 건지 확인해 주세요` : ''].filter(Boolean).join('\n');
+    if (!confirm(`오늘(${md(t)}) 입력을 마감합니다.\n\n입력 ${st.n}줄 (${Object.entries(st.lines).map(([l, n]) => l + ' ' + n).join(', ')})\n재조사 대상 ${st.re}건` + (warn ? '\n\n확인할 것\n' + warn : '') + '\n\n마감하면 오늘 분량이 ④ 재조사에 확정 표시되고, 입력 화면에서는 접힙니다. 마감 뒤에도 수정은 됩니다.')) return;
+    M.days[t] = { t: now(), by: store.user || '', n: st.n, re: st.re, lines: st.lines }; await store.set(`m/${ym}/days/${t}`, M.days[t]); if (store.mode !== 'fb') updInput(); }
   async function saveRow(tr) {
     const r = rowsOf(curLine)[+tr.dataset.i]; if (!r) return;
     const pIn = C.N(tr.querySelector('[data-f=p]').value);
@@ -554,7 +582,7 @@ const APP = (() => {
     if (old && old.q === t.q && (old.b == null ? null : old.b) === t.b && (old.e == null ? null : old.e) === t.e && (old.memo || '') === memo) return;
     const sys = old && old.q != null && old.sys != null ? old.sys : liveSys(curLine, r.code);
     const by = $('inBy').value.trim();
-    (M.ent[curLine] = M.ent[curLine] || {})[r.code] = C.clean({ b: t.b, e: t.e, q: t.q, sys, by, memo, t: now() });
+    (M.ent[curLine] = M.ent[curLine] || {})[r.code] = C.clean({ b: t.b, e: t.e, q: t.q, sys, by, memo, t: now(), d: (old && old.q != null && entDay(old)) || dayStr() });
     if (M.ent[curLine][r.code].q == null) M.ent[curLine][r.code].q = t.q;
     await store.set(p, M.ent[curLine][r.code]);
     if (store.mode !== 'fb') updInput();
@@ -581,15 +609,16 @@ const APP = (() => {
   function renderRe() {
     $('reLineBox').innerHTML = lineSel('reLine', reLine, true); $('reLine').onchange = e => { reLine = e.target.value; renderRe(); };
     const { list, excl } = reItems(reLine), c = { todo: 0, done: 0, cand: 0, third: 0 }; list.forEach(x => c[x.r.st]++);
+    const open = x => !!(x.o.en && !M.days[entDay(x.o.en)]), nOpen = list.filter(open).length;
     const g = G.cfg;
     $('reRule').textContent = `기준: 오차 ${g.qty} 이상 + 오차율 ${g.rate}% 이상 / 전산 음수는 실사 ${g.neg} 이상 / 전산 0은 실사 ${g.zero} 이상 / 그린은 1·2창고 오차 합 ±${g.green} 초과 시 창고별 판정 (① 준비에서 수정)`;
-    $('reSum').innerHTML = `<b>재조사 대상 ${list.length}</b> · 미진행 ${c.todo} · 확정 ${c.done} · <span class="${c.cand ? 'need' : ''}">3차 후보 ${c.cand}</span> · 3차 진행 ${c.third}${excl.length ? ` · 뺀 것 ${excl.length}` : ''}`;
+    $('reSum').innerHTML = `<b>재조사 대상 ${list.length}</b> · 미진행 ${c.todo} · 확정 ${c.done} · <span class="${c.cand ? 'need' : ''}">3차 후보 ${c.cand}</span> · 3차 진행 ${c.third}${excl.length ? ` · 뺀 것 ${excl.length}` : ''}${nOpen ? ` · <span class="sub">아직 마감 전인 날 입력분 ${nOpen}건 (바뀔 수 있음)</span>` : ''}`;
     const opt = cur => '<option value="">사유 선택</option>' + C.CLS.map(x => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('');
     $('reBody').innerHTML = list.map(x => {
       const { l, row, o, r } = x, re = r.re, sg = C.suggest(o.prev, o.e), v = y => y == null ? '' : y;
       const stp = r.st === 'todo' ? '<span class="pill wait">미진행</span>' : r.st === 'done' ? `<span class="pill i">${r.res}</span>` : `<span class="pill red">${r.res}</span>`;
       const third = r.st === 'cand' ? `<div class="d3"><button class="btn small ghost" data-d3="go">3차 조사로</button> <button class="btn small ghost" data-d3="ok">재조사 수량 반영</button></div>` : (re.d3 === 'go' ? `<div class="d3">3차 <input class="q" data-f="q3" inputmode="numeric" value="${v(re.q3)}" placeholder="수량"> <button class="row-del" data-d3="">취소</button></div>` : re.d3 === 'ok' ? `<div class="d3"><button class="row-del" data-d3="">판단 취소</button></div>` : '');
-      return `<tr data-l="${esc(l)}" data-c="${esc(row.code)}" class="${r.st === 'cand' ? 'r-red' : ''}"><td>${esc(l)}<div class="sub">${esc(row.no)}</div></td><td><span class="code">${esc(row.code)}</span><div class="nm">${esc(row.name)}</div></td>` +
+      return `<tr data-l="${esc(l)}" data-c="${esc(row.code)}" class="${r.st === 'cand' ? 'r-red' : ''}"><td>${esc(l)}<div class="sub">${esc(row.no)} · ${md(entDay(o.en))}</div>${open(x) ? '<span class="pill gry">마감 전</span>' : ''}</td><td><span class="code">${esc(row.code)}</span><div class="nm">${esc(row.name)}</div></td>` +
         `<td class="num">${v(o.sys)}</td><td class="num">${v(o.q)}</td><td class="num">${o.e != null ? C.sg(o.e) : ''}${o.rate != null ? `<div class="sub">${o.rate.toFixed(0)}%</div>` : ''}</td><td class="why">${r.why.map(w => `<span class="pill ${w === '블랙리스트' ? 'pur' : 'o'}">${esc(w)}</span>`).join(' ')}${o.prev ? `<div class="sub">${o.prev.ym}: ${o.prev.re ? '재조사' : '반영'} ${o.prev.e != null ? C.sg(o.prev.e) || '0' : ''} ${esc(o.prev.cls || '')}</div>` : ''}</td>` +
         `<td><input class="q" data-f="q" inputmode="numeric" value="${v(re.q)}"></td><td class="num">${r.sys2 != null && re.q != null ? r.sys2 + `<div class="sub">${C.sg(r.e2) || '0'}</div>` : ''}</td><td>${stp}${third}</td>` +
         `<td><select data-f="cls">${opt(re.cls)}</select>${sg && !re.cls ? `<button class="chip sg" data-sg="${esc(sg.cls)}" data-sgm="${esc(sg.memo)}">제안: 이전 조사 오류</button>` : ''}<input class="memo" data-f="memo" value="${esc(re.memo || '')}" placeholder="메모"></td>` +
@@ -714,6 +743,8 @@ const APP = (() => {
     const ib = $('inBody'); ['input', 'keydown', 'focusout'].forEach(n => ib.addEventListener(n, inputKeys));
     $('inBy').onchange = e => ls.set('count-by-' + curLine, e.target.value);
     $('inSum').onclick = e => { const b = e.target.closest('[data-filt]'); if (b) { filt = b.dataset.filt; updInput(); } };
+    $('inSum').onchange = e => { if (e.target.id === 'hideClosed') { hideClosed = e.target.checked; updInput(); } };
+    $('dayClose').onclick = closeDay;
     const rb = $('reBody'); ['click', 'change', 'keydown', 'focusout'].forEach(n => rb.addEventListener(n, reEvents)); $('reExcl').addEventListener('click', reEvents);
     $('reBy').onchange = e => ls.set('count-reby', e.target.value);
     $('reAddBtn').onclick = reAdd; $('rePrint').onclick = rePrint; $('reXlsx').onclick = reXlsx;
@@ -721,7 +752,7 @@ const APP = (() => {
     $('logout').onclick = () => store.logout && store.logout();
   }
   document.addEventListener('DOMContentLoaded', bind);
-  return { start, _dbg: { G, M, calc, recalc, finalOf } };
+  return { start, _dbg: { G, M, calc, recalc, finalOf, dayStr } };
 })();
 
 /* 서버 연결이 안 될 때: 이 PC(브라우저)에만 저장 */
