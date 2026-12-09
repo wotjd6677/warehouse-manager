@@ -130,6 +130,7 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
 .hqbox{background:var(--accent-soft);border-radius:6px;padding:10px}
 .pcell{display:flex;flex-direction:column;gap:4px;min-width:280px}.results.mini{margin:0;max-height:220px}.results.mini li{padding:5px 8px}
 .loginrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loginbox{max-width:420px;margin:30px auto;display:flex;flex-direction:column;gap:10px}.otheracct summary{cursor:pointer;color:var(--muted);font-size:12px}
+.itemsites .irow{display:flex;gap:6px;align-items:center;margin-bottom:3px}.sitesel{width:auto;font-size:12px;padding:3px 6px;flex:0 0 auto}
 
 </style></head><body><div class="wrap">
   <header>
@@ -280,7 +281,7 @@ const SHIP = (() => {
     vendor:     { label: '거래처', purposes: [['외부 발주', '외부 발주(하이마트·롯데마트 등)'], ['거래처 샘플', '샘플'], ['기타', '기타']] }
   };
   const reasonFor = (dest, purpose) => { const d = DESTS[dest]; const p = d && d.purposes.find(x => x[0] === purpose); return p ? p[1] : '기타'; };
-  const STATUS = r => r.status === 'cancel' ? ['취소', 'done'] : r.status === 'sent' ? ['발송 완료', 'i'] : r.status === 'file' ? ['송장 출력 중', 'wait'] : r.wh ? ['접수됨', 'wait'] : ['요청됨', 'o'];
+  const STATUS = r => r.status === 'cancel' ? ['취소', 'done'] : r.status === 'sent' ? ['발송 완료', 'i'] : Object.values(r.prog || {}).includes('sent') ? ['일부 발송', 'wait'] : (r.status === 'file' || Object.values(r.prog || {}).includes('file')) ? ['송장 출력 중', 'wait'] : (r.wh || r.accAt) ? ['접수됨', 'wait'] : ['요청됨', 'o'];
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const newId = () => 'r' + Date.now() + Math.random().toString(36).slice(2, 6);
