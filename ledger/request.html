@@ -124,6 +124,10 @@ tr.skip td{opacity:.5}
 @media (max-width:640px){.form{grid-template-columns:minmax(0,1fr)}.seg.s4{grid-template-columns:1fr 1fr}.prodbox{justify-content:flex-start;text-align:left}}
 td.nw{white-space:nowrap}
 select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rq::after{content:' *';color:var(--warn);font-weight:700}
+.rqm{color:var(--warn);font-weight:700}
+input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--soft))}
+.hqbox{background:var(--accent-soft);border-radius:6px;padding:10px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -132,10 +136,10 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
       <div class="sub">본사·마케팅에서 물류팀에 택배·퀵·대량 출고를 요청하고, 송장번호와 발송 정보를 확인합니다.</div>
     </div>
     <div class="prodbox">
-      <label for="dept" style="flex-direction:row;align-items:center;gap:6px">요청 부서
+      <label for="dept" style="flex-direction:row;align-items:center;gap:6px"><span class="rq">요청 부서 · 이름</span>
         <select id="dept" style="width:auto"><option value="">— 선택 —</option><option>MD파트</option><option>소싱파트</option><option>대표</option><option>물류팀장</option><option>디자인파트</option><option>샘플파트</option><option value="__">직접 입력</option></select></label>
       <input id="deptOther" type="text" placeholder="부서명" style="width:110px" hidden aria-label="부서명 직접 입력">
-      <input id="who" type="text" autocomplete="name" placeholder="이름 (선택)" style="width:110px" aria-label="요청자 이름" title="책임 확인을 위해 이름을 함께 남길 수 있어요">
+      <input id="who" type="text" autocomplete="name" placeholder="이름" style="width:110px" aria-label="요청자 이름" title="책임 확인을 위해 요청자 이름은 꼭 적어주세요">
     </div>
   </header>
   <div id="banner" class="banner" hidden></div>
@@ -149,6 +153,7 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   <!-- 새 요청 -->
   <section class="card" id="pNew">
     <div class="form">
+      <div class="full sub"><span class="rqm">*</span> 표시는 꼭 채워야 하는 칸이에요.</div>
       <div class="full"><div class="lbl">배송 방식</div>
         <div class="seg s3" role="group" aria-label="배송 방식">
           <button type="button" data-m="parcel" aria-pressed="true">택배</button>
@@ -159,9 +164,13 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
         <div class="seg s4" role="group" aria-label="받는 쪽" id="destSeg"></div></div>
       <label for="purpose">목적<select id="purpose"></select></label>
 
-      <div class="full sect">받는 사람 <span class="sub" id="hqNote" hidden>· 본사 정보가 자동으로 채워졌어요. 받는 분 이름만 확인하세요.</span></div>
+      <div class="full sect">받는 사람</div>
+      <div class="full hqbox" id="hqBox" hidden>
+        <label for="hqPick">본사 받는 사람 <span class="sub">(본사 사람 누구나 저장·선택할 수 있어요)</span><select id="hqPick"></select></label>
+        <div class="uploads" style="margin:6px 0 0"><button class="btn ghost small" id="hqSave" type="button">아래 입력한 받는 사람을 목록에 저장</button><button class="btn ghost small" id="hqDel" type="button" hidden>목록에서 삭제</button><span class="msg" id="hqMsg" style="margin:0"></span></div>
+      </div>
       <label for="rName"><span id="rNameL">이름</span><input id="rName" type="text"></label>
-      <label for="rPhone">연락처<input id="rPhone" type="tel" placeholder="010-0000-0000"></label>
+      <label for="rPhone"><span id="rPhoneL">연락처</span><input id="rPhone" type="tel" placeholder="010-0000-0000"></label>
       <label for="rPhone2">연락처 2 (선택)<input id="rPhone2" type="tel"></label>
       <label for="rZip">우편번호 (선택)<input id="rZip" type="text" inputmode="numeric"></label>
       <label class="full" for="rAddr"><span id="rAddrL">주소</span><input id="rAddr" type="text"></label>
@@ -169,7 +178,7 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
       <label for="wish"><span id="wishL">희망 발송일</span><input id="wish" type="text" placeholder="예: 12/10, 오늘 오후 3시까지"></label>
       <label for="bulkRef" id="bulkBox" hidden>발주 정보 (전표번호·입하일 등)<input id="bulkRef" type="text" placeholder="예: 롯데마트 4737631341 / 12/9 입하"></label>
 
-      <div class="full sect">상품</div>
+      <div class="full sect"><span class="rq">상품</span></div>
       <div class="full search">
         <label for="q">상품 검색 (상품명·옵션별칭·상품코드)<input id="q" type="search" autocomplete="off" placeholder="예: 이지핸들 AIR, 101217-0001"></label>
         <ul class="results" id="results" role="listbox"></ul>
@@ -178,15 +187,6 @@ select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
       <label class="full" for="memo">물류팀에 전할 말 (선택)<input id="memo" type="text"></label>
       <div class="full"><button class="btn" id="sendBtn" type="button" disabled>출고 요청 보내기</button><div class="msg" id="newMsg"></div></div>
     </div>
-    <details class="settings" id="hqSet"><summary>본사 받는 곳 정보 (받는 쪽을 '본사'로 고르면 자동으로 채워져요)</summary>
-      <div class="form" style="margin-top:8px">
-        <label for="hqName">받는 분 (기본값)<input id="hqName" type="text" placeholder="예: 옵티 본사 MD파트"></label>
-        <label for="hqPhone">연락처<input id="hqPhone" type="tel"></label>
-        <label for="hqZip">우편번호<input id="hqZip" type="text" inputmode="numeric"></label>
-        <label class="full" for="hqAddr">주소<input id="hqAddr" type="text"></label>
-        <div class="full"><button class="btn ghost small" id="hqSave" type="button">저장</button><span class="msg" id="hqMsg"></span></div>
-      </div>
-    </details>
   </section>
 
   <!-- 엑셀로 여러 건 -->
@@ -451,8 +451,8 @@ function parseLottePdf(pages) {
   const dept=()=>deptSel.value==='__'?deptOther.value.trim():deptSel.value;
   const requester=()=>{const d=dept(),w=who.value.trim();return d?(w?d+' · '+w:d):''};
   deptSel.onchange=()=>{deptOther.hidden=deptSel.value!=='__';if(!deptOther.hidden)deptOther.focus();LS.set('req.dept',dept());updateSend();renderList()};
-  deptOther.oninput=()=>{LS.set('req.dept',dept());updateSend();renderList()};
-  who.oninput=()=>{LS.set('req.who',who.value.trim())};
+  deptOther.oninput=()=>{LS.set('req.dept',dept());if(X)renderX();updateSend();renderList()};
+  who.oninput=()=>{LS.set('req.who',who.value.trim());updateSend();if(X)renderX()};
 
   // ---------- 탭 ----------
   const tabs={tNew:'pNew',tXls:'pXls',tList:'pList'};
@@ -462,6 +462,12 @@ function parseLottePdf(pages) {
 
   // ---------- 새 요청 ----------
   let method='parcel', dest='hq', items=[];
+  // 꼭 채워야 하는 칸 (배송 방식에 따라 달라짐)
+  const REQ=()=>method==='bulk'?[['rName','납품처']]:method==='quick'?[['rName','받는 사람 이름'],['rPhone','연락처'],['rAddr','도착지 주소'],['wish','희망 도착 시간']]:[['rName','받는 사람 이름'],['rPhone','연락처'],['rAddr','주소']];
+  const ALLF=['rName','rPhone','rAddr','wish'];
+  function markReq(){const req=REQ().map(x=>x[0]);
+    ALLF.forEach(id=>{const lab=$(id).closest('label').querySelector('span');if(lab)lab.classList.toggle('rq',req.includes(id));$(id).classList.toggle('miss',req.includes(id)&&!F(id))});
+    deptSel.classList.toggle('miss',!dept());deptOther.classList.toggle('miss',deptSel.value==='__'&&!deptOther.value.trim());who.classList.toggle('miss',!who.value.trim())}
   const segM=[...document.querySelectorAll('[data-m]')];
   segM.forEach(b=>b.onclick=()=>{method=b.dataset.m;segM.forEach(x=>x.setAttribute('aria-pressed',x===b));if(method==='bulk')setDest('vendor');else if(dest==='vendor')setDest('hq');applyMethod()});
   const destSeg=$('destSeg');
@@ -474,15 +480,27 @@ function parseLottePdf(pages) {
     $('bulkBox').hidden=method!=='bulk';
     updateSend();
   }
-  // 본사 정보 고정 (Firebase ledger/config/hq)
-  let HQ={};const hqKeys=[['name','rName','hqName'],['phone','rPhone','hqPhone'],['zip','rZip','hqZip'],['addr','rAddr','hqAddr']];
-  function fillHq(was){const on=dest==='hq';$('hqNote').hidden=!(on&&HQ.addr);
-    if(on){hqKeys.forEach(([k,f])=>{if(HQ[k]&&(!$(f).value||$(f).dataset.hq==='1')){$(f).value=HQ[k];$(f).dataset.hq='1'}});}
-    else if(was==='hq'){hqKeys.forEach(([k,f])=>{if($(f).dataset.hq==='1'&&$(f).value===HQ[k]){$(f).value=''}delete $(f).dataset.hq})}
+  // 본사 받는 사람 목록 (여러 명 저장, Firebase ledger/config/hqList)
+  let HQL=[], hqSel='';const hqKeys=[['name','rName'],['phone','rPhone'],['zip','rZip'],['addr','rAddr']];
+  const hqLabel=h=>h.name+(h.addr?' · '+h.addr.slice(0,24)+(h.addr.length>24?'…':''):'');
+  function renderHqPick(){const sel=$('hqPick');const cur=hqSel;sel.replaceChildren(el('option',{value:'',text:HQL.length?'— 저장된 본사 받는 사람 고르기 —':'저장된 받는 사람이 없어요'}),...HQL.map(h=>{const o=el('option',{value:h.id,text:hqLabel(h)});if(h.id===cur)o.selected=true;return o}));$('hqDel').hidden=!cur}
+  function applyHq(h){hqKeys.forEach(([k,f])=>{$(f).value=h?h[k]||'':'';if(h)$(f).dataset.hq='1';else delete $(f).dataset.hq});updateSend()}
+  function fillHq(was){const on=dest==='hq';$('hqBox').hidden=!on;
+    if(on){if(!hqSel){const last=LS.get('req.hqLast','');const h=HQL.find(x=>x.id===last)||(HQL.length===1?HQL[0]:null);if(h&&hqKeys.every(([k,f])=>!$(f).value||$(f).dataset.hq==='1')){hqSel=h.id;applyHq(h)}}renderHqPick()}
+    else if(was==='hq'){hqKeys.forEach(([k,f])=>{if($(f).dataset.hq==='1')$(f).value='';delete $(f).dataset.hq});hqSel=''}
     if(typeof updateSend==='function')updateSend()}
   hqKeys.forEach(([k,f])=>$(f).addEventListener('input',()=>{delete $(f).dataset.hq}));
-  onValue(ref(fdb,ROOT+'/config/hq'),s=>{HQ=s.val()||{};hqKeys.forEach(([k,,h])=>{if(document.activeElement!==$(h))$(h).value=HQ[k]||''});fillHq(dest)});
-  $('hqSave').onclick=async()=>{const v={};hqKeys.forEach(([k,,h])=>v[k]=$(h).value.trim());try{await set(ref(fdb,ROOT+'/config/hq'),v);$('hqMsg').className='msg';$('hqMsg').textContent='저장했어요. 이제 받는 쪽을 본사로 고르면 자동으로 채워져요.'}catch(e){$('hqMsg').className='msg err';$('hqMsg').textContent='저장하지 못했어요.'}};
+  onValue(ref(fdb,ROOT+'/config/hqList'),s=>{const v=s.val()||{};HQL=Object.entries(v).map(([id,h])=>({...h,id})).filter(h=>h.name).sort((a,b)=>(a.name+'').localeCompare(b.name+'','ko'));if(hqSel&&!HQL.some(h=>h.id===hqSel))hqSel='';if(dest==='hq')fillHq(dest)});
+  $('hqPick').onchange=()=>{hqSel=$('hqPick').value;const h=HQL.find(x=>x.id===hqSel);LS.set('req.hqLast',hqSel);applyHq(h||null);renderHqPick()};
+  $('hqSave').onclick=async()=>{const v={};hqKeys.forEach(([k,f])=>v[k]=F(f));const m=$('hqMsg');
+    if(!v.name||!v.addr){m.className='msg err';m.textContent='받는 사람 이름과 주소를 채운 뒤 저장하세요.';return}
+    const same=HQL.find(h=>h.name===v.name&&h.addr===v.addr);const id=same?same.id:'h'+Date.now();v.by=requester();v.at=Date.now();
+    try{await set(ref(fdb,ROOT+'/config/hqList/'+id),v);hqSel=id;LS.set('req.hqLast',id);hqKeys.forEach(([k,f])=>$(f).dataset.hq='1');m.className='msg';m.textContent=(same?'고쳐서 저장했어요: ':'저장했어요: ')+v.name+' · 본사 사람 누구나 목록에서 고를 수 있어요.'}
+    catch(e){m.className='msg err';m.textContent='저장하지 못했어요.'}};
+  $('hqDel').onclick=async()=>{const b=$('hqDel');if(!hqSel)return;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{b.dataset.arm='';b.textContent='목록에서 삭제'},4000);return}
+    try{await set(ref(fdb,ROOT+'/config/hqList/'+hqSel),null);hqSel='';applyHq(null);$('hqMsg').className='msg';$('hqMsg').textContent='목록에서 지웠어요.'}catch(e){}};
+  // 예전 단일 본사 정보가 있으면 목록으로 옮기기
+  get(ref(fdb,ROOT+'/config/hq')).then(s=>{const h=s.val();if(h&&h.name&&h.addr)return update(ref(fdb,ROOT+'/config'),{['hqList/h0']:h,hq:null})}).catch(()=>{});
   setDest('hq');
   // 상품 검색
   let shown=[],active=-1;
@@ -502,10 +520,11 @@ function parseLottePdf(pages) {
       const x=el('button',{type:'button',class:'row-del',text:'빼기'});x.onclick=()=>{items.splice(i,1);renderItems()};
       tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code})]),el('td',{class:'num'},[q]),el('td',{},[x])]))});
     updateSend()}
-  function missing(){const m=[];if(!dept())m.push('요청 부서');if(!F('rName'))m.push(method==='bulk'?'납품처':'받는 사람 이름');
-    if(method!=='bulk'){if(!F('rPhone'))m.push('연락처');if(!F('rAddr'))m.push('주소')}if(!items.length||items.some(it=>!(it.qty>0)))m.push('상품·수량');return m}
+  function missing(){const m=[];if(!dept())m.push('요청 부서');if(!who.value.trim())m.push('요청자 이름');
+    REQ().forEach(([id,n])=>{if(!F(id))m.push(n)});
+    if(!items.length||items.some(it=>!(it.qty>0)))m.push('상품·수량');markReq();return m}
   function updateSend(){const m=missing();$('sendBtn').disabled=!!m.length;const nm=$('newMsg');if(nm.dataset.keep)return;nm.className='msg';nm.textContent=m.length?'채워야 할 것: '+m.join(', '):''}
-  ['rName','rPhone','rAddr'].forEach(id=>$(id).addEventListener('input',updateSend));
+  ['rName','rPhone','rAddr','wish'].forEach(id=>$(id).addEventListener('input',updateSend));
   $('sendBtn').onclick=async()=>{
     if(missing().length)return; $('sendBtn').disabled=true;
     const id=SHIP.newId(), now=Date.now();
@@ -555,7 +574,7 @@ function parseLottePdf(pages) {
         tb.appendChild(el('tr',{class:(s.include&&!s.dup)?'':'skip'},cells))})});
     const L=X.fmt==='lotte';const u=L?'건':'명',w=L?'발주':'사람';
     $('xSum').textContent=(L?'요청할 발주 ':'요청할 사람 ')+ready+u+(need?' · 상품 선택이 필요한 '+w+' '+need+u:'')+(dup?' · 이미 요청된 '+w+' '+dup+u+' (자동 제외)':'')+(L&&need?' · 이름이 잘린 품목은 판매코드로 한 번만 골라주면 다음부터 자동이에요.':'');
-    $('xGo').textContent=ready+u+' 요청 보내기';$('xGo').disabled=!ready||need>0||!dept()}
+    $('xGo').textContent=ready+u+' 요청 보내기';$('xGo').disabled=!ready||need>0||!dept()||!who.value.trim();if(!dept()||!who.value.trim())$('xSum').textContent+=' · 맨 위 요청 부서와 이름을 먼저 채워주세요.'}
   $('xCancel').onclick=()=>{X=null;$('xBox').hidden=true;$('xMsg').textContent=''};
   $('xGo').onclick=async()=>{if(!X)return;const go=X.ships.filter(s=>s.include&&!s.dup);if(!go.length)return;$('xGo').disabled=true;
     const fan={},batch={id:'b'+Date.now(),title:$('xTitle').value.trim()||X.label,fmt:X.fmt};let n=0;

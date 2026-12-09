@@ -124,6 +124,10 @@ tr.skip td{opacity:.5}
 @media (max-width:640px){.form{grid-template-columns:minmax(0,1fr)}.seg.s4{grid-template-columns:1fr 1fr}.prodbox{justify-content:flex-start;text-align:left}}
 td.nw{white-space:nowrap}
 select.guess{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rq::after{content:' *';color:var(--warn);font-weight:700}
+.rqm{color:var(--warn);font-weight:700}
+input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--soft))}
+.hqbox{background:var(--accent-soft);border-radius:6px;padding:10px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -940,10 +944,10 @@ function parseLottePdf(pages) {
         tb.appendChild(el('tr',{class:SHIP.shipQty(it)<it.qty?'shortrow':''},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code})]),el('td',{class:'num',text:String(it.qty)}),el('td',{class:'num'},[q])]))});
       t.appendChild(tb);box.appendChild(el('div',{class:'sub',text:'재고가 모자라면 실제 출고 수량을 줄이세요. 기록부와 사방넷에는 실제 출고 수량만 들어가고, 모자란 수량은 빨간색으로 본사에 보여요.'}));box.appendChild(t);
       // 방식별 발송 정보
-      const f={};const inp=(k,ph,val)=>{f[k]=el('input',{type:'text',placeholder:ph,value:val||''});f[k].disabled=locked;return el('label',{},[ph,f[k]])};
+      const f={};const inp=(k,ph,val,rq)=>{f[k]=el('input',{type:'text',placeholder:ph,value:val||'','aria-label':ph});f[k].disabled=locked;return el('label',{},[el('span',{class:rq?'rq':'',text:ph}),f[k]])};
       const form=el('div',{class:'form'});
-      if(r.method==='quick'){const q=r.quick||{};form.append(inp('co','퀵 업체',q.co),inp('driver','기사님 연락처',q.driver),inp('depart','출발 시간',q.depart),inp('vehicle','차량 (오토바이·다마스·라보·1톤 등)',q.vehicle),inp('cost','비용 (선택)',q.cost))}
-      else if(r.method==='bulk'){const b=r.bulk||{};form.append(inp('how','출고 방식 (택배·화물·직납)',b.how),inp('info','차량·기사님·출발 시간 등',b.info),inp('trk','송장번호 (택배일 때, 선택)',r.tracking))}
+      if(r.method==='quick'){const q=r.quick||{};form.append(inp('co','퀵 업체',q.co),inp('driver','기사님 연락처',q.driver,1),inp('depart','출발 시간',q.depart,1),inp('vehicle','차량 (오토바이·다마스·라보·1톤 등)',q.vehicle,1),inp('cost','비용 (선택)',q.cost))}
+      else if(r.method==='bulk'){const b=r.bulk||{};form.append(inp('how','출고 방식 (택배·화물·직납)',b.how,1),inp('info','차량·기사님·출발 시간 등',b.info),inp('trk','송장번호 (택배일 때, 선택)',r.tracking))}
       else form.append(inp('trk','송장번호 (CJ 결과 파일 대신 직접 넣을 때)',r.tracking));
       form.append(inp('smemo','발송 메모 (본사에 보임, 선택)',r.shipMemo));
       box.appendChild(form);
@@ -984,7 +988,8 @@ function parseLottePdf(pages) {
       if(!r.wh)return sMsg('출고 창고를 먼저 골라주세요.',true);
       if(!(r.items||[]).some(it=>SHIP.shipQty(it)>0))return sMsg('실제 출고 수량이 모두 0이에요. 보낼 게 없으면 요청 취소를 눌러주세요.',true);
       const patch=infoPatch(r,f);
-      if(r.method==='quick'&&!(patch.quick.driver||patch.quick.co))return sMsg('퀵 업체나 기사님 연락처를 넣어주세요.',true);
+      if(r.method==='quick'){const q=patch.quick,m=[];if(!q.driver)m.push('기사님 연락처');if(!q.depart)m.push('출발 시간');if(!q.vehicle)m.push('차량');if(m.length)return sMsg('채워야 할 것: '+m.join(', '),true)}
+      if(r.method==='bulk'&&!patch.bulk.how)return sMsg('출고 방식(택배·화물·직납)을 넣어주세요.',true);
       const fan={},date=today();const n=sentFan(r,patch,fan,date);
       try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+' 발송 완료. 기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.');if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(e){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.',true)}
