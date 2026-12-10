@@ -154,6 +154,25 @@ tr.prow{cursor:pointer}tr.prow:hover td{background:var(--soft)}
 .csitems td:first-child{white-space:normal;width:100%}
 tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .pill.urgent{background:var(--warn);color:#fff;margin-bottom:3px;display:inline-block}
+.urgsel{display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:4px 10px;border:1px solid var(--line);border-radius:6px;cursor:pointer}.urgsel input{width:auto;margin:0}
+.urgsel.on{border-color:var(--warn);color:var(--warn);background:#FBEAE7}
+.urgbtn{display:block;margin-top:2px}
+.csonly{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:6px 0}.csonly #csPick{flex:1;min-width:240px;line-height:1.6}
+#csOnlyL.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}
+#csShipView.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}
+#csAnaView.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}#csAnaBox label.sub{display:flex;flex-direction:column;gap:2px}
+.csblk{border-top:1px dashed var(--line);padding-top:6px}.csblkh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.csblkh .cstgt{margin-left:auto}
+.cstgt[aria-pressed="true"]{color:#6A3FA4;font-weight:600;text-decoration:none}
+.csstep{display:flex;align-items:center;gap:8px;margin:14px 0 4px;flex-wrap:wrap}.csstep:first-child{margin-top:8px}
+.stepn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#7A4FB4;color:#fff;font-size:12px;font-weight:600}
+.cspick{position:relative;margin:4px 0}.cspick input{width:100%;box-sizing:border-box}.cspick .results{position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--paper);margin:2px 0 0;max-height:260px;overflow:auto;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.cspick .results:empty{display:none}
+.cswrong{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:6px}
+.seg.k3{grid-template-columns:repeat(3,1fr)}.csact button[aria-pressed="true"]{background:#7A4FB4;color:#fff}
+.csblk{margin-top:8px}
+.csship{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.csstock{margin-top:10px;font-size:13px;color:var(--muted)}.csstock.on{color:var(--out);font-weight:500}
+.csadv{margin-top:4px;font-size:12px;color:var(--muted)}.csadv summary{cursor:pointer}
 
 </style></head><body><div class="wrap">
   <header>
@@ -226,7 +245,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 
   <!-- 엑셀로 여러 건 -->
   <section class="card" id="pXls" hidden>
-    <p class="sub">공동구매 샘플 양식, 케리프 폐쇄몰 양식, 롯데마트 발주의뢰서(PDF)를 그대로 올리면 받는 사람별로 요청이 만들어집니다. 사방넷 상품은 옵션별칭·모델명으로 자동 연결되고, 고른 연결은 다음부터 자동으로 채워집니다.</p>
+    <p class="sub">공동구매 샘플 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 롯데마트 발주의뢰서(PDF)를 그대로 올리면 받는 사람별로 요청이 만들어집니다. 사방넷 상품은 옵션별칭·모델명으로 자동 연결되고, 고른 연결은 다음부터 자동으로 채워집니다.</p>
     <div class="uploads"><label class="btn ghost" for="xFile">엑셀·PDF 파일 고르기</label><input id="xFile" type="file" accept=".xlsx,.xls,.pdf" hidden><span class="msg" id="xMsg"></span></div>
     <div id="xBox" hidden>
       <div class="form">
@@ -333,8 +352,11 @@ const SHIP = (() => {
     for (let hi = 0; hi < Math.min(aoa.length, 15); hi++) {
       const H = aoa[hi].map(clean); const ix = n => H.indexOf(clean(n));
       const v = (r, i) => i >= 0 ? String(r[i] ?? '').trim() : '';
-      if (ix('받는분성명') >= 0 && ix('품목명') >= 0) {
-        const c = { brand: ix('브랜드'), item: ix('품목명'), qty: ix('내품수량'), name: ix('받는분성명'), phone: ix('받는분전화번호'), addr: H.findIndex(h => h.startsWith('받는분주소')) };
+      const itemCol = H.findIndex(h => h.startsWith('품목명'));
+      if (ix('받는분성명') >= 0 && itemCol >= 0) {
+        // 공동구매 양식(품목명) / 물류 엑셀 출고 양식(품목명(옵션별칭)) — 칸 구성이 같아요
+        const logi = H[itemCol] !== '품목명';
+        const c = { brand: ix('브랜드'), item: itemCol, qty: ix('내품수량'), name: ix('받는분성명'), phone: ix('받는분전화번호'), addr: H.findIndex(h => h.startsWith('받는분주소')) };
         const map = new Map();
         for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
           const item = v(r, c.item), name = v(r, c.name); if (!item || !name) continue;
@@ -342,6 +364,7 @@ const SHIP = (() => {
           if (!map.has(key)) map.set(key, { src: 'gb:' + hash(key), extNo: '', orderer: '', name, phone, phone2: '', zip: '', addr, msg: '', items: [] });
           map.get(key).items.push({ ext: item, extName: item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { brand: v(r, c.brand), item, row: ri, cells: r.map(x => String(x ?? '')) } });
         }
+        if (logi) return { fmt: 'logi', label: '물류 엑셀 출고 양식', dest: '', purpose: '', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
         return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
       if (ix('DB번호') >= 0 && ix('수령인') >= 0) {
@@ -424,12 +447,16 @@ const SHIP = (() => {
     const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
   const PII = ['phone', 'phone2', 'zip', 'addr', 'msg', 'orderer'];
-  return { HQ_EMAIL, LOGI_EMAIL, hash, METHODS, DESTS, reasonFor, STATUS, ymd, pad, newId, newNo, fbKey, partial, shipQty, maskName, trackUrl, PURGE_DAYS, readSheet, parseImport, cjRegisterAoa, parseCjResult, replyAoa, downloadAoa, PII, CJ_HEAD };
+  // 양식 '브랜드' 칸 → 무타공·홈비·프레스룸·케리프 (CJ 파일은 브랜드마다 따로)
+  const normBrand = b => { b = String(b || ''); return /홈비/.test(b) ? '홈비' : /프레스룸/i.test(b) ? '프레스룸' : /케리프/.test(b) ? '케리프' : /무타공/.test(b) ? '무타공' : ''; };
+  return { normBrand, HQ_EMAIL, LOGI_EMAIL, hash, METHODS, DESTS, reasonFor, STATUS, ymd, pad, newId, newNo, fbKey, partial, shipQty, maskName, trackUrl, PURGE_DAYS, readSheet, parseImport, cjRegisterAoa, parseCjResult, replyAoa, downloadAoa, PII, CJ_HEAD };
 })();
 // 상품 매칭: 저장된 연결 → 옵션별칭 일치 → 모델명 → 상품명 비슷한 후보
 function shipMatcher(products, byCode) {
   const n = s => String(s || '').toLowerCase().replace(/[\s·ㆍ.,()\[\]\-_/]+/g, '');
   const byAlias = new Map(); products.forEach(p => { if (p.alias) { const k = n(p.alias); if (!byAlias.has(k)) byAlias.set(k, p); } });
+  // 옵션별칭 앞의 창고 표시('2 ', '3 ')를 빼고 적은 경우도 연결
+  products.forEach(p => { const m = /^\s*[23]\s+(.+)$/.exec(p.alias || ''); if (m) { const k = n(m[1]); if (!byAlias.has(k)) byAlias.set(k, p); } });
   return function match(fmt, it, extMap) {
     const saved = extMap && extMap[fmt] && extMap[fmt][SHIP.fbKey(it.ext)];
     if (saved && byCode.has(saved)) return { code: saved, how: 'map', cands: [byCode.get(saved)] };
@@ -640,11 +667,11 @@ function startReqApp(){
     let r=null;
     if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){try{r=await readPdf(await f.arrayBuffer())}catch(err){msg.className='msg err';msg.textContent='PDF를 읽지 못했어요. 인터넷 연결을 확인하거나, 글자를 고를 수 있는 PDF인지 확인해주세요.';return}}
     else{let aoa;try{aoa=SHIP.readSheet(await f.arrayBuffer())}catch(err){msg.className='msg err';msg.textContent='파일을 읽지 못했어요.';return}r=SHIP.parseImport(aoa)}
-    if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 케리프 폐쇄몰 양식, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
+    if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
     r.ships.forEach(s=>{s.include=true;s.items.forEach(it=>{const m=match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
     await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
-    X=r;X.file=f.name;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';fillDest($('xDest'),r.dest);fillPurpose($('xPurpose'),r.dest,r.purpose);
-    msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.');$('xBox').hidden=false;renderX()};
+    X=r;X.file=f.name;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
+    msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.'+(r.fmt==='logi'?' 받는 쪽·목적을 골라주세요.':''));$('xBox').hidden=false;renderX()};
   function prodSelect(it){
     const sel=el('select',{'aria-label':'사방넷 상품'});
     let base=it.cands.slice();if(it.code&&!base.some(p=>p.code===it.code)&&byCode.has(it.code))base.unshift(byCode.get(it.code));
@@ -675,7 +702,7 @@ function startReqApp(){
     const fan={},batch={id:'b'+Date.now(),title:$('xTitle').value.trim()||X.label,fmt:X.fmt,file:X.file||'',head:X.head||null};let n=0;
     for(const s of go){const id=SHIP.newId()+(n++);const now=Date.now();
       fan['requests/'+id]={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method:$('xMethod').value,dest:$('xDest').value,purpose:$('xPurpose').value,orderNo:'',extNo:s.extNo||'',orderer:s.orderer||'',name:s.name,phone:s.phone||'',phone2:s.phone2||'',zip:s.zip||'',addr:s.addr||'',msg:s.msg||'',wish:s.wish||'',bulkRef:s.bulkRef||'',memo:'',batch,
-        items:s.items.map(it=>{const p=byCode.get(it.code);return {code:it.code,label:label(p),qty:it.qty,raw:it.raw||null}}),wh:'',status:'req',src:s.src};
+        items:s.items.map(it=>{const p=byCode.get(it.code);const o={code:it.code,label:label(p),qty:it.qty,raw:it.raw||null};const b=SHIP.normBrand(it.raw&&it.raw.brand);if(b)o.brand=b;return o}),wh:'',status:'req',src:s.src};
       fan['reqSrc/'+SHIP.fbKey(s.src)]=id;
       s.items.forEach(it=>{if(it.how==='pick'||it.how==='guess')fan['reqMap/'+X.fmt+'/'+SHIP.fbKey(it.ext)]=it.code})}
     try{await update(ref(fdb,ROOT),fan);SLACK.batch(batch.title,Object.keys(fan).filter(k=>/^requests\/[^/]+$/.test(k)).map(k=>fan[k]));$('xMsg').className='msg';$('xMsg').textContent=go.length+(X.fmt==='lotte'?'건':'명')+' 요청을 보냈어요. 요청 현황에서 볼 수 있어요.';X=null;$('xBox').hidden=true}
