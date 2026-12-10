@@ -179,6 +179,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .pkchip{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:3px 10px;cursor:pointer}.pkchip.on{border-color:#7A4FB4;background:#EFE7FA;color:#6A3FA4;font-weight:600}
 .csstock.in{color:var(--in);font-weight:500}
 .scoperow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.seg.scope{width:auto;display:inline-grid;grid-template-columns:repeat(3,auto)}.seg.scope button{padding:6px 14px}.seg.scope button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.oosg th.num,.oosg td.num{text-align:right;width:70px}.oosg td:first-child{width:45%}
 
 </style></head><body><div class="wrap">
   <header>
@@ -270,10 +271,13 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     <div class="scoperow">
       <div class="seg k3 scope" id="oosTab" role="group" aria-label="상태"><button type="button" data-t="wait" aria-pressed="true">미출고</button><button type="button" data-t="done" aria-pressed="false">처리됨</button><button type="button" data-t="all" aria-pressed="false">전체</button></div>
       <div class="seg scope" id="oosWhF" role="group" aria-label="창고" style="grid-template-columns:repeat(4,auto)"><button type="button" data-w="" aria-pressed="true">전체 창고</button><button type="button" data-w="1창고" aria-pressed="false">1창고</button><button type="button" data-w="2창고" aria-pressed="false">2창고</button><button type="button" data-w="3창고" aria-pressed="false">3창고</button></div>
+      <div class="seg k3 scope" id="oosView" role="group" aria-label="보기"><button type="button" data-v="list" aria-pressed="true">송장별</button><button type="button" data-v="item" aria-pressed="false">제품별</button><button type="button" data-v="day" aria-pressed="false">일자별</button></div>
       <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
+      <button class="row-del" id="oosDayX" type="button" hidden></button>
       <button class="btn ghost small" id="oosXls" type="button">지금 보이는 목록 엑셀로</button>
     </div>
-    <div class="tablewrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th></th></tr></thead><tbody id="oosBody"></tbody></table></div>
+    <div class="tablewrap" id="oosGWrap" hidden><table class="oosg"><thead id="oosGHead"></thead><tbody id="oosGBody"></tbody></table></div>
+    <div class="tablewrap" id="oosLWrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th></th></tr></thead><tbody id="oosBody"></tbody></table></div>
     <div class="msg" id="oosMsg"></div>
   </section>
 
@@ -1684,7 +1688,7 @@ const SLACK = (() => {
   }
   // ================= 미출고(품절) 송장: 2·3창고 엑셀 누적 + 1창고는 CS 품절 사고에서 =================
   // 받는 분 이름·전화가 있어 로그인해야 보이는 ledger/oos 에 저장 (처리 30일 뒤 이름·전화 지움)
-  let oosAll=[], oosTab='wait', oosWhSel='';
+  let oosAll=[], oosTab='wait', oosWhSel='', oosView='list', oosDay='';
   const oosId=t=>'o'+String(t).replace(/\D/g,'');
   const oosWhOf=name=>/3\s*창고/.test(name)?'3창고':/블루|2\s*창고/.test(name)?'2창고':/1\s*창고/.test(name)?'1창고':'';
   function startOos(){
@@ -1694,13 +1698,18 @@ const SLACK = (() => {
   let oosPurging=false;
   function oosPurge(){if(oosPurging)return;const lim=Date.now()-30*864e5,fan={};oosAll.forEach(x=>{if(x.status!=='wait'&&x.doneAt<lim&&(x.name||x.phone)){fan['oos/'+x.id+'/name']=null;fan['oos/'+x.id+'/phone']=null}});if(Object.keys(fan).length){oosPurging=true;update(ref(fdb,ROOT),fan).catch(()=>{}).finally(()=>{oosPurging=false})}}
   const oosMsg=(t,err)=>{const m=$('oosMsg');m.className='msg'+(err?' err':'');m.textContent=t};
-  const oosShown=()=>{const q=norm($('oosQ').value);return oosAll.filter(x=>(oosTab==='all'||(oosTab==='wait'?x.status==='wait':x.status!=='wait'))&&(!oosWhSel||x.wh===oosWhSel)&&(!q||norm([x.trk,x.name,x.item,x.platform,x.orderNo].join(' ')).includes(q))).sort((a,b)=>b.at-a.at)};
+  const oosShown=()=>{const q=norm($('oosQ').value);return oosAll.filter(x=>(oosTab==='all'||(oosTab==='wait'?x.status==='wait':x.status!=='wait'))&&(!oosWhSel||x.wh===oosWhSel)&&(!oosDay||x.day===oosDay)&&(!q||norm([x.trk,x.name,x.item,x.platform,x.orderNo].join(' ')).includes(q))).sort((a,b)=>b.at-a.at)};
   function renderOos(){
     const w=oosAll.filter(x=>x.status==='wait');const c={};w.forEach(x=>{c[x.wh||'창고 미정']=(c[x.wh||'창고 미정']||0)+1});
     $('oosCnt').textContent=w.length?'미출고 '+w.length+'건 ('+Object.keys(c).sort().map(k=>k+' '+c[k]).join(' · ')+')':'미출고 없음';
     document.querySelectorAll('#oosTab button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===oosTab));
     document.querySelectorAll('#oosWhF button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===oosWhSel);const n=w.filter(x=>!b.dataset.w||x.wh===b.dataset.w).length;b.textContent=(b.dataset.w||'전체 창고')+(n?' ('+n+')':'')});
-    const rows=oosShown();const tb=$('oosBody');tb.replaceChildren();
+    document.querySelectorAll('#oosView button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===oosView));
+    $('oosDayX').hidden=!oosDay;$('oosDayX').textContent='날짜 '+(oosDay?md(oosDay):'')+' × (전체 날짜 보기)';
+    const rows=oosShown();
+    $('oosGWrap').hidden=oosView==='list';$('oosLWrap').hidden=oosView!=='list';
+    if(oosView!=='list'){oosGroups(rows);return}
+    const tb=$('oosBody');tb.replaceChildren();
     if(!rows.length){tb.appendChild(el('tr',{},[el('td',{colspan:'8',class:'empty',text:oosTab==='wait'?'미출고 송장이 없어요.':'해당하는 송장이 없어요.'})]));return}
     rows.slice(0,500).forEach(x=>{const acts=el('td',{class:'acts'});
       if(x.status==='wait'){const b1=el('button',{type:'button',class:'row-del',text:'출고됨'}),b2=el('button',{type:'button',class:'row-del',text:'취소됨'});
@@ -1710,6 +1719,17 @@ const SLACK = (() => {
       tb.appendChild(el('tr',{},[el('td',{class:'code',text:md(x.day)}),el('td',{text:x.wh||'—'}),el('td',{text:x.item||''}),el('td',{class:'code',text:x.trk}),el('td',{text:x.platform||(x.src&&x.src.startsWith('cs:')?'CS 품절 등록':'')}),
         el('td',{},[el('div',{text:x.name||(x.status!=='wait'?'(지움)':'')}),x.phone?el('div',{class:'code',text:x.phone}):null]),el('td',{},[st]),acts]))});
   }
+  // 제품별 / 일자별 묶어 보기 — 줄을 누르면 그 제품·날짜의 송장 목록으로
+  function oosGroups(rows){const byItem=oosView==='item';const g=new Map();
+    rows.forEach(x=>{const k=byItem?(x.item||'(품명 없음)'):x.day;if(!g.has(k))g.set(k,{k,n:0,wh:{},first:x.day,last:x.day,plat:{}});const o=g.get(k);o.n++;o.wh[x.wh||'?']=(o.wh[x.wh||'?']||0)+1;if(x.day<o.first)o.first=x.day;if(x.day>o.last)o.last=x.day;if(x.platform)o.plat[x.platform]=(o.plat[x.platform]||0)+1});
+    const list=[...g.values()].sort((a,b)=>byItem?b.n-a.n||a.k.localeCompare(b.k):b.k.localeCompare(a.k));
+    const whs=['1창고','2창고','3창고'];
+    $('oosGHead').replaceChildren(el('tr',{},[el('th',{text:byItem?'품명':'등록일'}),el('th',{class:'num',text:'건수'}),...whs.map(w=>el('th',{class:'num',text:w})),el('th',{text:byItem?'기간':'플랫폼'})]));
+    const tb=$('oosGBody');tb.replaceChildren();
+    if(!list.length){tb.appendChild(el('tr',{},[el('td',{colspan:'6',class:'empty',text:'해당하는 송장이 없어요.'})]));return}
+    list.forEach(o=>{const tr=el('tr',{class:'pastrow'},[el('td',{text:byItem?o.k:md(o.k)}),el('td',{class:'num',text:String(o.n)}),...whs.map(w=>el('td',{class:'num',text:o.wh[w]?String(o.wh[w]):''})),
+      el('td',{class:'sub',text:byItem?(o.first===o.last?md(o.first):md(o.first)+' ~ '+md(o.last)):Object.entries(o.plat).sort((a,b)=>b[1]-a[1]).map(([p,n])=>p+' '+n).join(', ')})]);
+      tr.onclick=()=>{if(byItem){$('oosQ').value=o.k}else{oosDay=o.k}oosView='list';renderOos()};tb.appendChild(tr)})}
   async function oosSet(x,st){const fan={['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
     try{await update(ref(fdb,ROOT),fan)}catch(e){oosMsg('저장하지 못했어요.',true)}}
   // 미출고 엑셀: 머리줄에 '송장번호'와 '품명'(또는 상품)이 있는 시트
@@ -1732,6 +1752,8 @@ const SLACK = (() => {
   document.querySelectorAll('#oosTab button').forEach(b=>b.onclick=()=>{oosTab=b.dataset.t;renderOos()});
   document.querySelectorAll('#oosWhF button').forEach(b=>b.onclick=()=>{oosWhSel=b.dataset.w;renderOos()});
   $('oosQ').addEventListener('input',renderOos);
+  document.querySelectorAll('#oosView button').forEach(b=>b.onclick=()=>{oosView=b.dataset.v;renderOos()});
+  $('oosDayX').onclick=()=>{oosDay='';renderOos()};
   $('oosXls').onclick=()=>{const rows=oosShown();if(!rows.length)return oosMsg('받을 송장이 없어요.',true);
     const aoa=[['등록일','창고','품명','송장번호','플랫폼','받는 분','전화번호','상태','처리일']].concat(rows.map(x=>[x.day,x.wh,x.item,x.trk,x.platform||'',x.name||'',x.phone||'',x.status==='wait'?'미출고':x.status==='shipped'?'출고됨':'취소됨',x.doneAt?ymd(new Date(x.doneAt)):'']));
     SHIP.downloadAoa(aoa,'미출고',`미출고송장_${oosWhSel||'전체'}_${today().replace(/-/g,'')}_${rows.length}건.xlsx`,[11,7,40,15,12,10,15,8,11]);oosMsg(rows.length+'건을 엑셀로 받았어요.')};
