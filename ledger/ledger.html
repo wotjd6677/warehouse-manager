@@ -217,8 +217,8 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     </div>
     <div id="shipMain" hidden>
     <div class="scoperow"><span class="sub"><b>받을 범위</b></span>
-      <div class="seg k3 scope" id="cjScope" role="group" aria-label="받을 범위"><button type="button" data-s="all" aria-pressed="true">전체</button><button type="button" data-s="urg" aria-pressed="false">급건만</button><button type="button" data-s="cs" aria-pressed="false">CS 재발송만</button></div>
-      <span class="sub">평소엔 '전체'로 3시에 한 번에 · 오전 급건은 '급건만' · CS 건만 따로 뽑을 땐 'CS 재발송만' (목록도 같이 걸러져요)</span></div>
+      <div class="seg k3 scope" id="cjScope" role="group" aria-label="받을 범위"><button type="button" data-s="all" aria-pressed="true">일반 출고</button><button type="button" data-s="urg" aria-pressed="false">급건만</button><button type="button" data-s="cs" aria-pressed="false">CS 재발송</button></div>
+      <span class="sub">일반 출고와 CS 재발송은 따로 뽑아요 · 오전 급건은 '급건만' (목록도 같이 걸러져요)</span></div>
     <div class="uploads">
       <button class="btn" id="cjDl1" type="button" disabled>1창고 CJ 등록 파일</button>
       <button class="btn" id="cjDl2" type="button" disabled>2창고 CJ 등록 파일</button>
@@ -1453,7 +1453,7 @@ const SLACK = (() => {
 
     // 받을 범위 (하나만 고름): 전체 / 급건만 / CS 재발송만 — 목록도 같이 걸러져요
     let scope='all';const onlyUrg=()=>scope==='urg', onlyCs=()=>scope==='cs';
-    const inScope=r=>(!onlyUrg()||r.urgent)&&(!onlyCs()||r.cs);
+    const inScope=r=>scope==='all'?!r.cs:scope==='urg'?!!r.urgent:!!r.cs;  // '일반 출고'에는 CS 재발송이 안 들어가요 (CS는 따로 한 번에)
     const readyFor=(r,u)=>!skip.has(r.id)&&inScope(r)&&r.method==='parcel'&&(r.status==='req'||r.status==='file')&&!needSite(r)&&unitsOf(r).includes(u)&&!prog(r,u);
     const fileIn=(r,u)=>prog(r,u)==='file'&&r.status!=='sent'&&r.status!=='cancel'&&unitsOf(r).includes(u);
     const brandCnt=(s,f)=>BRANDS.map(b=>[b,reqs.filter(r=>f(r,s+'·'+b)).length]).filter(x=>x[1]);
@@ -1468,7 +1468,7 @@ const SLACK = (() => {
         b.title=bc.length>1?'브랜드마다 파일이 따로 받아져요':'';
         const rc=brandCnt(s,fileIn);const rb=$('cjRe'+s[0]);rb.hidden=!rc.length;rb.textContent=s+' 다시 받기 ('+txt(rc)+')'});
       {const nu=reqs.filter(r=>r.urgent&&inTab(r)).length,nc=reqs.filter(r=>r.cs&&inTab(r)).length;
-        document.querySelectorAll('#cjScope button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.s===scope);b.textContent=b.dataset.s==='all'?'전체':b.dataset.s==='urg'?'급건만'+(nu?' ('+nu+')':''):'CS 재발송만'+(nc?' ('+nc+')':'')})}
+        document.querySelectorAll('#cjScope button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.s===scope);b.textContent=b.dataset.s==='all'?'일반 출고':b.dataset.s==='urg'?'급건만'+(nu?' ('+nu+')':''):'CS 재발송'+(nc?' ('+nc+')':'')})}
       $('cjDl').textContent='전체 한 번에';$('cjDl').disabled=!bySite.some(bc=>bc.length);
       const nSkip=reqs.filter(r=>skip.has(r.id)&&r.status==='req').length;$('cjSkip').hidden=!nSkip;$('cjSkip').textContent='체크 뺀 '+nSkip+'건은 CJ 파일에서 빠져요 · 전부 다시 넣기';
       const csOn=onlyCs();{
@@ -1605,7 +1605,7 @@ const SLACK = (() => {
         list.forEach(r=>{fan['requests/'+r.id+'/prog/'+u]='file';if(!touched.has(r.id))touched.set(r.id,{r,s:new Set()});touched.get(r.id).s.add(u)});await new Promise(res=>setTimeout(res,600))}
       for(const {r,s} of touched.values()){if(unitsOf(r).every(x=>s.has(x)||prog(r,x))){fan['requests/'+r.id+'/status']='file';fan['requests/'+r.id+'/fileAt']=at}}
       if(!names.length)return;
-      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+(onlyCs()?'CS 재발송만 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
+      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+(onlyCs()?'CS 재발송 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
     $('cjSkip').onclick=()=>{skip.clear();renderShip()};
     document.querySelectorAll('#cjScope button').forEach(b=>b.onclick=()=>{scope=b.dataset.s;renderShip()});
     $('cjNone').onclick=()=>{reqs.filter(r=>r.status==='req'&&r.method==='parcel').forEach(r=>skip.add(r.id));renderShip()};
