@@ -173,6 +173,10 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .csship{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
 .csstock{margin-top:10px;font-size:13px;color:var(--muted)}.csstock.on{color:var(--out);font-weight:500}
 .csadv{margin-top:4px;font-size:12px;color:var(--muted)}.csadv summary{cursor:pointer}
+.partin{margin-top:4px;font-size:12px;padding:4px 7px;width:100%;box-sizing:border-box}
+.partb{color:var(--warn);font-weight:600}
+.cspickr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px}.cspickr .pkin{flex:1 1 220px;flex-direction:row;align-items:center;gap:6px;font-size:13px}.cspickr .pkin input{flex:1}
+.pkchip{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:3px 10px;cursor:pointer}.pkchip.on{border-color:#7A4FB4;background:#EFE7FA;color:#6A3FA4;font-weight:600}
 
 </style></head><body><div class="wrap">
   <header>
@@ -230,6 +234,16 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     <div class="csonly"><label class="urgsel" id="csOnlyL" for="csOnly"><input type="checkbox" id="csOnly"> CS 재발송 건만 보기</label><span class="sub" id="csPick"></span></div>
     <div class="tablewrap"><table class="shipt"><thead><tr><th>요청일 · 번호</th><th>방식</th><th>목적 · 요청 부서</th><th>받는 사람</th><th>상품 · 출고 창고</th><th>상태</th><th></th></tr></thead><tbody id="shipBody"></tbody></table></div>
     <div class="msg" id="shipMsg"></div>
+    <details class="settings"><summary>피킹 기록 시트 연동 (원송장 → 피킹 담당자)</summary>
+      <div class="form" style="margin-top:8px">
+        <p class="full sub">피킹 기록 구글 시트마다 조회 스크립트를 붙이고, 배포 주소를 여기에 넣어요. CS 사고 처리에서 원래 송장번호를 넣으면 모든 시트에서 담당자를 찾아줘요.</p>
+        <label for="pkName1">이름 (예: 1창고)<input id="pkName1" type="text"></label><label for="pkUrl1">스크립트 주소<input id="pkUrl1" type="url" placeholder="https://script.google.com/macros/s/.../exec"></label>
+        <label for="pkName2">이름 (예: 2창고 블루)<input id="pkName2" type="text"></label><label for="pkUrl2">스크립트 주소<input id="pkUrl2" type="url" placeholder="https://script.google.com/macros/s/.../exec"></label>
+        <label for="pkName3">이름 (예: 3창고)<input id="pkName3" type="text"></label><label for="pkUrl3">스크립트 주소<input id="pkUrl3" type="url" placeholder="https://script.google.com/macros/s/.../exec"></label>
+        <label class="full" for="pkKey">비밀키 (스크립트 맨 위 KEY와 같은 값)<input id="pkKey" type="text" autocomplete="off"></label>
+        <div class="full"><button class="btn ghost small" id="pkSave" type="button">저장</button> <input id="pkTest" type="text" placeholder="시험할 송장번호" style="width:170px" aria-label="시험할 송장번호"> <button class="btn ghost small" id="pkTestBtn" type="button">조회 시험</button><span class="msg" id="pkMsg"></span></div>
+      </div>
+    </details>
     <details class="settings"><summary>Slack 알림 설정</summary>
       <div class="form" style="margin-top:8px">
         <label class="full" for="slkLogi">물류 채널 웹훅 (새 요청·취소 알림)<input id="slkLogi" type="url" placeholder="https://hooks.slack.com/services/..."></label>
@@ -291,7 +305,9 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
               <select id="csBrand"><option value="">— 선택 —</option><option>무타공</option><option>홈비</option><option>프레스룸</option><option>케리프</option></select>
             </label>
             <label for="csOrder">주문번호<input id="csOrder" type="text" autocomplete="off" placeholder="사방넷·쇼핑몰 주문번호"></label>
-            <label for="csTrk">원래 송장번호 <small class="rhint">불량·오배송·파손이면 넣어두세요</small><input id="csTrk" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 6890 1234 5678"></label>
+            <label for="csTrk">원래 송장번호 <small class="rhint">넣으면 피킹 담당자를 찾아줘요</small><input id="csTrk" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 6012 3456 7890"></label>
+            <div class="full cspickr"><span class="sub" id="csPickMsg"></span><span id="csPickHits"></span>
+              <label for="csPicker" class="pkin">피킹 담당자<input id="csPicker" type="text" autocomplete="off" placeholder="자동으로 채워져요 · 직접 적어도 돼요"></label></div>
           </div>
 
           <div class="csstep"><span class="stepn">2</span><b>어떤 상품이에요?</b> <span class="sub" id="csIssueHint">문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요</span></div>
@@ -546,7 +562,7 @@ const SHIP = (() => {
     const rows = [CJ_HEAD];
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0)) continue;
-      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, '', '']);
+      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, it.part ? '구성품만: ' + it.part : '', '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
@@ -866,11 +882,11 @@ const SLACK = (() => {
   // 사고 1건 = 'cs' 기록 1줄 (CS 보고에서 셈). 재고 차감은 상품별 출고 기록(재출고(사고처리))으로 따로, 택배 재발송은 출고 요청으로 따로 남겨요.
   // 받는 사람 연락처·주소는 로그인해야 보이는 출고 요청에만 저장하고, 기록부(누구나 보는 곳)에는 남기지 않아요.
   const rReason=r=>r.kind==='cs'?'CS·'+r.csType:r.reason;
-  const hay=r=>[r.brand,r.label,r.code,r.req,r.memo,r.reason,r.by,r.orderNo,r.trk,r.shipTrk,r.shipNo,...[...(r.items||[]),...(r.wrongItems||[]),...(r.sendItems||[])].map(x=>x.label+' '+x.code)].join(' ');
+  const hay=r=>[r.picker,r.brand,r.label,r.code,r.req,r.memo,r.reason,r.by,r.orderNo,r.trk,r.shipTrk,r.shipNo,...[...(r.items||[]),...(r.wrongItems||[]),...(r.sendItems||[])].map(x=>x.label+' '+x.code+' '+(x.part||''))].join(' ');
   const whText=r=>r.kind==='move'?r.wh+'→'+r.to:r.kind==='cs'?[...new Set((r.sendItems||r.items||[]).map(x=>x.site).filter(Boolean))].join('·'):r.wh;
-  const lst=L=>L.map(x=>x.label+' × '+x.qty).join(', ');
+  const lst=L=>L.map(x=>x.label+(x.part?' [구성품: '+x.part+']':'')+' × '+x.qty).join(', ');
   const csSum=r=>((r.items||[]).length?lst(r.items):'(상품 없음)')+((r.wrongItems||[]).length?' → 잘못 나감: '+r.wrongItems.map(x=>x.label).join(', '):'')+((r.sendItems||[]).length?' / 보낸 상품: '+lst(r.sendItems):'');
-  const memoText=r=>[r.orderNo&&'주문 '+r.orderNo,r.trk&&'송장 '+r.trk,r.memo].filter(Boolean).join(' · ');
+  const memoText=r=>[r.orderNo&&'주문 '+r.orderNo,r.trk&&'송장 '+r.trk,r.picker&&'피킹 '+r.picker,r.memo].filter(Boolean).join(' · ');
   const csState=r=>[r.deduct?'재고 차감':'재고 변동 없음',r.shipReq?('택배 재발송 '+r.shipNo+(r.shipTrk?' · '+r.shipTrk:' · 송장 대기')):''].filter(Boolean).join(' / ');
   function statusPill(r){
     if(r.kind==='cs'){const w=el('div',{class:'csstat'});w.appendChild(el('span',{class:'pill '+(r.deduct?'o':'done'),text:r.deduct?'재고 차감':'변동 없음'}));
@@ -879,11 +895,63 @@ const SLACK = (() => {
   }
   // ---- CS 사고 처리 화면: ① 사고 ② 사고 상품 ③ 처리(기록만 / 같은 상품 다시 보내기 / 다른 상품 보내기) ----
   // 재고 차감은 사고 유형으로 자동 (불량·파손이고 실제로 보낼 때만). 물류는 '직접 바꾸기'로 고칠 수 있음
-  let csL={issue:[],wrong:[],send:[]}, csAct='log', dedTouched=false, authUser=null;
+  let csL={issue:[],wrong:[],send:[]}, csAct='log', dedTouched=false, authUser=null, pickCfg=null;
+  // ---- 피킹 기록 시트 조회: 원송장번호 → 담당자 (시트마다 붙인 Apps Script) ----
+  const tabDate=t=>{t=String(t||'').trim();let m=/^(\d{1,2})[.\-\/](\d{1,2})$/.exec(t);if(m)return +m[1]+'/'+(+m[2]);m=/^(\d{3,4})$/.exec(t);if(m){const s=m[1];const mo=s.length===4||(s.length===3&&+s.slice(0,2)>=10&&+s.slice(0,2)<=12)?s.slice(0,2):s.slice(0,1),d=s.slice(mo.length);if(+mo>=1&&+mo<=12&&+d>=1&&+d<=31)return +mo+'/'+(+d)}return '탭 '+t};
+  async function lookupPick(raw){const t=String(raw||'').replace(/\D/g,'');const list=(pickCfg&&pickCfg.list||[]).filter(x=>x.url);
+    if(!list.length)return {err:'피킹 기록 시트 연동이 아직 설정되지 않았어요 (출고 요청 칸 > 피킹 기록 시트 연동).',hits:[],n:0};
+    if(t.length<10)return {err:'송장번호를 끝까지 넣어주세요.',hits:[],n:0};
+    const res=await Promise.all(list.map(async x=>{try{const u=x.url+(x.url.includes('?')?'&':'?')+'k='+encodeURIComponent(pickCfg.key||'')+'&t='+t;const j=await (await fetch(u)).json();if(!j.ok)return {bad:j.err||'x',src:x.label};return {hits:(j.hits||[]).map(h=>Object.assign({},h,{src:x.label||j.file||''}))}}catch(e){return {bad:'net',src:x.label}}}));
+    const hits=res.flatMap(r=>r.hits||[]),bad=res.filter(r=>r.bad);
+    return {hits,n:list.length,err:!hits.length&&bad.length===list.length?(bad.some(b=>b.bad==='key')?'비밀키가 맞지 않아요.':'시트에 연결하지 못했어요. 스크립트 주소·배포 설정을 확인해주세요.'):'',warn:bad.length&&hits.length?bad.map(b=>b.src).join(', ')+' 시트는 조회하지 못했어요.':''}}
+  // 피킹 담당자 정하기
+  // ① 상품약어 '3창고' → 도형진 매니저 고정 (시트 조회 안 함)
+  // ② 그 밖에는 피킹 기록 시트 조회 (1창고 매니저가 피킹했을 수도 있어서 그린 상품도 먼저 조회)
+  // ③ 시트에 없으면: 그린 상품(상품약어 '2창고')만 주문 → 2창고 출고 → 조은영 매니저 / 그린 아닌 상품과 합포장 → 1창고 출고 → 알바 추정
+  const PICK_FIX3='도형진 매니저', PICK_FIX2='조은영 매니저', PICK_ALBA='알바 (추정)';
+  const abOf=it=>String((byCode.get(it.code)||{}).abbr||'').trim();
+  function pickRule(){
+    if(csL.issue.some(it=>abOf(it)==='3창고'))return {name:PICK_FIX3,why:'상품약어 3창고'};
+    const green=csL.issue.filter(it=>abOf(it)==='2창고'), other=csL.issue.filter(it=>abOf(it)!=='2창고'&&!isExt(byCode.get(it.code)));
+    if(!green.length)return null;
+    if(other.length){green.forEach(it=>{if(!it.site)it.site='1창고'});return {mixed:true}}  // 그린 + 다른 상품 합포장 → 1창고 출고
+    const st=[...new Set(green.map(it=>it.site).filter(Boolean))];
+    return {greenOnly:true,site:st.length===1?st[0]:''}}
+  function setPick(name,src,auto){const i=$('csPicker');i.value=name;i.dataset.src=src||'';i.dataset.auto=auto?'1':''}
+  function setGreenSite(site){csL.issue.filter(it=>abOf(it)==='2창고').forEach(it=>{it.site=site});renderCs();updateAdd()}
+  function pickChip(text,name,src,on,site){const b=el('button',{type:'button',class:'pkchip'+(on?' on':''),text});b.onclick=()=>{setPick(name,src,true);if(site)setGreenSite(site);[...$('csPickHits').children].forEach(x=>x.classList.toggle('on',x===b))};return b}
+  function csPickApply(r){const msg=$('csPickMsg'),box=$('csPickHits');const rule=pickRule();const manual=$('csPicker').value&&!$('csPicker').dataset.auto;box.replaceChildren();
+    if(rule&&rule.name){msg.textContent='피킹 담당자 고정:';box.appendChild(pickChip(rule.name+' ('+rule.why+')',rule.name,'고정',true));if(!manual)setPick(rule.name,'고정',true);return}
+    const hits=r&&r.hits||[];
+    if(hits.length){msg.textContent=hits.length>1?'여러 곳에서 나왔어요. 맞는 걸 누르세요:':'피킹:';
+      [...new Map(hits.map(h=>[h.name+'|'+h.tab+'|'+h.src,h])).values()].forEach((h,i)=>{box.appendChild(pickChip(h.name+' ('+tabDate(h.tab)+' · '+h.src+')',h.name,h.src+'|'+h.tab,i===0));if(i===0&&!manual)setPick(h.name,h.src+'|'+h.tab,true)});
+      if(r.warn)box.appendChild(el('span',{class:'sub',text:' '+r.warn}));return}
+    const pre=r&&r.err&&!r.searched?r.err+' ':r?'피킹 기록 시트에 없어요 → ':'';
+    if(rule&&rule.greenOnly){
+      // 그린 상품만: 2창고에서 나갔으면 조은영 매니저, 다른 상품과 합포장이었으면 1창고(알바 추정)
+      msg.textContent=pre+'그린 상품이에요. 원래 주문이 어땠는지 고르세요:';
+      const on2=rule.site==='2창고',on1=rule.site==='1창고';
+      box.appendChild(pickChip(PICK_FIX2+' (그린 상품만 주문 · 2창고 출고)',PICK_FIX2,'고정',on2,'2창고'));
+      box.appendChild(pickChip(PICK_ALBA+' (다른 상품과 합포장 · 1창고 출고)',PICK_ALBA,'추정',on1,'1창고'));
+      if(!manual)setPick(on2?PICK_FIX2:on1?PICK_ALBA:'',on2?'고정':'추정',true);return}
+    msg.textContent=pre+'알바로 추정해요:'+(rule&&rule.mixed?' (그린 상품과 합포장 → 1창고 출고)':'');
+    box.appendChild(pickChip(PICK_ALBA,PICK_ALBA,'추정',true));
+    if(!manual)setPick(PICK_ALBA,'추정',true)}
+  let pickSeq=0,pickTimer=null;
+  function csPickLookup(){clearTimeout(pickTimer);const t=$('csTrk').value.replace(/\D/g,'');const msg=$('csPickMsg'),box=$('csPickHits');
+    const rule=pickRule();
+    if(rule&&rule.name)return csPickApply(null);  // 고정 담당자는 시트 조회 안 함
+    if(t.length<10){if(rule&&rule.greenOnly)return csPickApply(null);box.replaceChildren();msg.textContent='';if($('csPicker').dataset.auto)setPick('','',false);return}
+    if(!authUser){if(rule&&rule.greenOnly)return csPickApply({err:'(로그인하면 피킹 기록 시트에서도 찾아줘요)',hits:[]});box.replaceChildren();msg.textContent='로그인하면 피킹 기록 시트에서 담당자를 찾아줘요.';return}
+    msg.textContent='피킹 담당자 찾는 중…';box.replaceChildren();const my=++pickSeq;
+    pickTimer=setTimeout(async()=>{const r=await lookupPick(t);if(my!==pickSeq)return;r.searched=!r.err;csPickApply(r)},350)}
+  $('csTrk').addEventListener('input',csPickLookup);
+  $('csPicker').addEventListener('input',()=>{$('csPicker').dataset.src='';$('csPicker').dataset.auto='';[...$('csPickHits').children].forEach(x=>x.classList.remove('on'))});
+  const PART_T=new Set(['구성품 누락','실란트 누락','불량','파손']);
   const sendList=()=>csAct==='other'?csL.send:csL.issue;  // 실제로 나가는 상품
   const csShipOn=()=>csAct!=='log';
   function csDefaultDeduct(){if(!dedTouched)$('csDeduct').checked=CS_DEDUCT.has($('csType').value)&&csAct!=='log'}
-  function csAddTo(key,p){const L=csL[key];const f=L.find(x=>x.code===p.code);if(f)f.qty++;else L.push({code:p.code,label:label(p),qty:1,site:siteFor(p)});if(key==='issue')csAutoBrand();renderCs();updateAdd()}
+  function csAddTo(key,p){const L=csL[key];const f=L.find(x=>x.code===p.code);if(f)f.qty++;else L.push({code:p.code,label:label(p),qty:1,site:siteFor(p)});if(key==='issue'){csAutoBrand();csPickLookup()}renderCs();updateAdd()}
   function csAutoBrand(){const bs=[...new Set(csL.issue.map(x=>brandOf(byCode.get(x.code))).filter(Boolean))];if(bs.length===1)$('csBrand').value=bs[0]}
   // 칸마다 검색창
   function miniSearch(qid,ulid,key){const q=$(qid),ul=$(ulid);let list=[],act=-1;
@@ -904,21 +972,26 @@ const SLACK = (() => {
     if(!L.length){tb.appendChild(el('tr',{},[el('td',{class:'sub',text:key==='send'?'보낼 상품을 검색해서 담아주세요.':'담긴 상품 없음'})]));}
     L.forEach((it,i)=>{
       const q=el('input',{type:'number',min:'1',value:String(it.qty),inputmode:'numeric','aria-label':'수량',class:'qin'});q.oninput=()=>{it.qty=Math.max(0,parseInt(q.value,10)||0);updateAdd()};
-      const sel=el('select',{class:'sitesel','aria-label':'출고 창고'},[el('option',{value:'',text:'창고 선택'}),...SITES.map(s=>el('option',{text:s}))]);sel.value=it.site||'';sel.classList.toggle('miss',!it.site);sel.onchange=()=>{it.site=sel.value;sel.classList.toggle('miss',!it.site);updateAdd()};
-      const x=el('button',{type:'button',class:'row-del',text:'빼기'});x.onclick=()=>{L.splice(i,1);renderCs();updateAdd()};
+      const sel=el('select',{class:'sitesel','aria-label':'출고 창고'},[el('option',{value:'',text:'창고 선택'}),...SITES.map(s=>el('option',{text:s}))]);sel.value=it.site||'';sel.classList.toggle('miss',!it.site);sel.onchange=()=>{it.site=sel.value;sel.classList.toggle('miss',!it.site);if(key==='issue')csPickLookup();updateAdd()};
+      const x=el('button',{type:'button',class:'row-del',text:'빼기'});x.onclick=()=>{L.splice(i,1);if(key==='issue')csPickLookup();renderCs();updateAdd()};
       const ex=isExt(byCode.get(it.code));
-      tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code+(ex?' · '+String(byCode.get(it.code).abbr).toUpperCase()+' 상품 (따로 처리)':'')})]),el('td',{},[q]),el('td',{},[withSite?(ex?el('span',{class:'pill done',text:'따로'}):sel):null]),el('td',{},[x])]));
+      // 구성품: 사방넷 상품을 고르고 구성품 이름을 적음 (예: 바퀴). 구성품만 보내는 줄은 재고 차감 안 함
+      const pt=key!=='wrong'&&PART_T.has($('csType').value)?el('input',{type:'text',class:'partin',value:it.part||'',placeholder:key==='send'?'구성품만 보내면 이름 (예: 바퀴)':'구성품 이름 (예: 바퀴)','aria-label':'구성품'}):null;if(pt)pt.oninput=()=>{it.part=pt.value.trim();renderStock()};
+      tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code+(ex?' · '+String(byCode.get(it.code).abbr).toUpperCase()+' 상품 (따로 처리)':'')}),pt]),el('td',{},[q]),el('td',{},[withSite?(ex?el('span',{class:'pill done',text:'따로'}):sel):null]),el('td',{},[x])]));
     })}
   function renderCs(){
     const t=$('csType').value;$('csWrongBlk').hidden=t!=='오배송';
     $('csIssueHint').textContent=t==='오배송'?'원래 주문한 상품 (고객이 받았어야 할 상품)':'문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요';
     document.querySelectorAll('.csact button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===csAct));
     $('csSendBlk').hidden=csAct!=='other';$('csShipBox').hidden=!csShipOn();
-    const ded=$('csDeduct').checked;
+    renderStock();
+    renderList('issue',csAct==='same'||(csAct==='log'&&$('csDeduct').checked));renderList('wrong',false);renderList('send',true)}
+  function renderStock(){const t=$('csType').value;
+    const ded=$('csDeduct').checked;const parts=sendList().filter(x=>x.part).length;
     $('csStock').textContent=!t?'':ded?'재고: 보낸 상품이 사방넷 출고 파일에 \'재출고(사고처리)\'로 차감돼요'+(csShipOn()?' (송장이 나온 뒤)':'')+'.':
       '재고: 차감 안 해요'+(csShipOn()&&!CS_DEDUCT.has(t)?' — 사방넷에서 이미 빠진 재고라서요 (누락·분실·오배송 등).':'.');
-    $('csStock').className='csstock'+(ded?' on':'');
-    renderList('issue',csAct==='same'||(csAct==='log'&&ded));renderList('wrong',false);renderList('send',true)}
+    if(parts&&csShipOn()&&!ded){$('csStock').textContent='재고: 구성품을 빼서 보내는 '+parts+'줄은 그 상품 재고를 차감해요 (송장이 나온 뒤)'+(sendList().length>parts?'. 나머지는 차감 안 해요.':'.');$('csStock').className='csstock on';return}
+    $('csStock').className='csstock'+(ded?' on':'')}
   document.querySelectorAll('.csact button').forEach(b=>b.onclick=()=>{csAct=b.dataset.a;csDefaultDeduct();renderCs();updateAdd();if(csAct==='other')$('csQ3').focus()});
   $('csDeduct').addEventListener('change',()=>{dedTouched=true;renderCs();updateAdd()});
   const csF=id=>$(id).value.trim();
@@ -938,19 +1011,21 @@ const SLACK = (() => {
     const am=$('addMsg');if(m.length&&$('csType').value){delete am.dataset.keep}if(!am.dataset.keep){am.className='msg';am.textContent=m.length?'채워야 할 것: '+m.join(', '):''}}
   $('csType').addEventListener('change',()=>{csDefaultDeduct();renderCs();updateAdd()});
   ['csName','csPhone','csAddr'].forEach(id=>$(id).addEventListener('input',updateAdd));$('csBrand').addEventListener('change',updateAdd);
-  function csReset(){csL={issue:[],wrong:[],send:[]};csAct='log';dedTouched=false;['csOrder','csTrk','memo','csName','csPhone','csZip','csAddr','csMsg','csQ1','csQ2','csQ3'].forEach(k=>$(k).value='');$('csType').value='';$('csBrand').value='';$('csDeduct').checked=false;$('csUrgent').checked=false;$('csBox').querySelector('.csadv').open=false;renderCs()}
+  function csReset(){csL={issue:[],wrong:[],send:[]};csAct='log';dedTouched=false;['csOrder','csTrk','memo','csName','csPhone','csZip','csAddr','csMsg','csQ1','csQ2','csQ3','csPicker'].forEach(k=>$(k).value='');$('csPicker').dataset.src='';$('csPicker').dataset.auto='';$('csPickMsg').textContent='';$('csPickHits').replaceChildren();$('csType').value='';$('csBrand').value='';$('csDeduct').checked=false;$('csUrgent').checked=false;$('csBox').querySelector('.csadv').open=false;renderCs()}
   async function csSubmit(){
     if(csMissing().length)return;$('addBtn').disabled=true;
     const now=new Date(),date=today(),id='c'+now.getTime()+Math.random().toString(36).slice(2,6);
     const csType=$('csType').value,brand=$('csBrand').value,ded=$('csDeduct').checked,shp=csShipOn(),orderNo=csF('csOrder'),trk=csF('csTrk'),memo=csF('memo'),req=csF('req'),by=byName();
-    const mk=L=>L.filter(x=>x.qty>0).map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site||''}));
+    const mk=L=>L.filter(x=>x.qty>0).map(x=>{const o={code:x.code,label:x.label,qty:x.qty,site:x.site||''};if(x.part&&PART_T.has($('csType').value))o.part=x.part;return o});
     const items=mk(csL.issue), wrongItems=csType==='오배송'?mk(csL.wrong):[], diff=csAct==='other', out=diff?mk(csL.send):items;
     const doc={id,date,at:now.getTime(),kind:'cs',csType,brand,reason:'CS·'+csType,deduct:ded,act:csAct,orderNo,trk,items,label:items.map(x=>x.label).join(', '),code:'',qa:0,qb:0,req,memo,by,uploadedAt:0};
     if(wrongItems.length)doc.wrongItems=wrongItems;if(diff)doc.sendItems=out;
+    {const pk=csF('csPicker');if(pk){doc.picker=pk;const ps=($('csPicker').dataset.src||'').split('|');if(ps[0])doc.pickSrc=ps[0]+(ps[1]?' '+tabDate(ps[1]):'')}}
+    if(shp&&!ded&&out.some(x=>x.part))doc.deduct=true;  // 구성품을 빼서 보내면 그 상품은 차감
     const fan={};let rq=null;
     if(shp){const rid=SHIP.newId();rq={id:rid,no:SHIP.newNo(),at:now.getTime(),day:date,by:$('me').value.trim()||req,dept:'CS파트',method:'parcel',dest:'customer',purpose:'CS '+csType+' ('+brand+')',orderNo:'',
         name:csF('csName'),phone:csF('csPhone'),phone2:'',zip:csF('csZip'),addr:csF('csAddr'),msg:csF('csMsg'),wish:'',bulkRef:'',memo:[orderNo&&'주문 '+orderNo,memo].filter(Boolean).join(' · '),
-        items:out.map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site,brand})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:ded?'재출고(사고처리)':'',nodeduct:!ded,csOrder:orderNo};
+        items:out.map(x=>Object.assign({code:x.code,label:x.label,qty:x.qty,site:x.site,brand},x.part?{part:x.part}:{})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:'재출고(사고처리)',nodeduct:!ded,csOrder:orderNo};
       doc.shipReq=rid;doc.shipNo=rq.no;doc.urgent=rq.urgent;fan['requests/'+rid]=rq}
     else if(ded){out.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
@@ -977,7 +1052,9 @@ const SLACK = (() => {
     L.push('','합계 : '+rows.length+'건');
     const byB={};rows.forEach(r=>{const b=r.brand||'브랜드 미지정';(byB[b]=byB[b]||[]).push(r)});
     if(rows.length){L.push('','[브랜드별]');[...BRANDS,'브랜드 미지정'].filter(b=>byB[b]).forEach(b=>{const t={};byB[b].forEach(r=>{t[r.csType]=(t[r.csType]||0)+1});L.push(b+' '+byB[b].length+'건 ('+CS_TYPES.filter(x=>t[x]).map(x=>x+' '+t[x]).join(', ')+')')})}
-    const det=rows.sort((a,b)=>a.at-b.at).map(r=>'· '+(r.brand?'['+r.brand+'] ':'')+r.csType+' — '+csSum(r)+(r.orderNo?' (주문 '+r.orderNo+')':'')+(r.memo?' / '+r.memo:''));
+    const byP={};rows.filter(r=>r.picker).forEach(r=>{(byP[r.picker]=byP[r.picker]||[]).push(r)});
+    if(Object.keys(byP).length){L.push('','[피킹 담당자별]');Object.entries(byP).sort((a,b)=>b[1].length-a[1].length).forEach(([p,rs])=>{const t={};rs.forEach(r=>{t[r.csType]=(t[r.csType]||0)+1});L.push(p+' '+rs.length+'건 ('+CS_TYPES.filter(x=>t[x]).map(x=>x+' '+t[x]).join(', ')+')')});const np=rows.filter(r=>!r.picker).length;if(np)L.push('담당자 모름 '+np+'건')}
+    const det=rows.sort((a,b)=>a.at-b.at).map(r=>'· '+(r.brand?'['+r.brand+'] ':'')+r.csType+(r.picker?' (피킹 '+r.picker+')':'')+' — '+csSum(r)+(r.orderNo?' (주문 '+r.orderNo+')':'')+(r.memo?' / '+r.memo:''));
     if(detail&&det.length)L.push('','[상세]',...det);
     return L}
   function csReport(){const day=$('day').value;const rows=entries.filter(r=>r.date===day&&r.kind==='cs');
@@ -1024,7 +1101,7 @@ const SLACK = (() => {
     const ft=$('aType').value,fb=$('aBrand').value;const repRows=rows.filter(r=>!fb||r.brand===fb);rows=repRows.filter(r=>!ft||r.csType===ft);
     const g=new Map();
     rows.forEach(r=>{const its=(r.items||[]).length?r.items:[{label:'(상품 없음)',code:'',qty:0}];
-      its.forEach(it=>{const k=(it.code||it.label)+'|'+r.csType;if(!g.has(k))g.set(k,{name:pname(it.label),code:it.code,type:r.csType,n:0,q:0,brands:new Set(),notes:[]});
+      its.forEach(it=>{const k=(it.code||it.label)+'|'+(it.part||'')+'|'+r.csType;if(!g.has(k))g.set(k,{name:pname(it.label)+(it.part?' '+it.part:''),code:it.code,type:r.csType,n:0,q:0,brands:new Set(),notes:[]});
         const x=g.get(k);x.n++;x.q+=it.qty||0;if(r.brand)x.brands.add(r.brand);const nt=[r.orderNo,r.memo].filter(Boolean).join(' / ');if(nt)x.notes.push(nt);(r.wrongItems||[]).forEach(w=>{x.wrong=x.wrong||{};const wn=pname(w.label);x.wrong[wn]=(x.wrong[wn]||0)+1})})});
     anaGroups=[...g.values()].sort((a,b)=>b.n-a.n||b.q-a.q);
     const tb=$('aBody');tb.replaceChildren();$('aWrap').hidden=!anaGroups.length;$('aRepWrap').hidden=!anaGroups.length;
@@ -1179,13 +1256,13 @@ const SLACK = (() => {
     catch(e){msg.className='msg err';msg.textContent='기록을 불러오지 못했어요. 인터넷 연결을 확인해주세요.';return}
     rows.sort((a,b)=>a.at-b.at);
     if(!rows.length){msg.className='msg err';msg.textContent=from+' ~ '+to+' 기간에는 기록이 없어요.';return}
-    const head=['날짜','시간','구분','창고','사유','상품코드','상품','가용수량','불용수량','요청자','입력자','주문번호','운송장번호','메모','사방넷 업로드','브랜드'];
+    const head=['날짜','시간','구분','창고','사유','상품코드','상품','가용수량','불용수량','요청자','입력자','주문번호','운송장번호','메모','사방넷 업로드','브랜드','피킹 담당자'];
     const data=rows.map(r=>{const t=new Date(r.at);const u=r.uploadedAt?new Date(r.uploadedAt):null;
       const cs=r.kind==='cs';
-      return [r.date,pad(t.getHours())+':'+pad(t.getMinutes()),KN[r.kind]||r.kind,whText(r),r.reason,cs?(r.items||[]).map(x=>x.code).join(', '):r.code,cs?csSum(r):r.label,cs?(r.items||[]).reduce((a,x)=>a+(x.qty||0),0):r.qa||0,cs?0:r.qb||0,r.req||'',r.by||'',r.orderNo||'',[r.trk,r.shipTrk&&'재발송 '+r.shipTrk].filter(Boolean).join(' / '),r.memo||'',cs?csState(r):u?ymd(u)+' '+pad(u.getHours())+':'+pad(u.getMinutes()):'업로드 전',rowBrand(r)]});
+      return [r.date,pad(t.getHours())+':'+pad(t.getMinutes()),KN[r.kind]||r.kind,whText(r),r.reason,cs?(r.items||[]).map(x=>x.code).join(', '):r.code,cs?csSum(r):r.label,cs?(r.items||[]).reduce((a,x)=>a+(x.qty||0),0):r.qa||0,cs?0:r.qb||0,r.req||'',r.by||'',r.orderNo||'',[r.trk,r.shipTrk&&'재발송 '+r.shipTrk].filter(Boolean).join(' / '),r.memo||'',cs?csState(r):u?ymd(u)+' '+pad(u.getHours())+':'+pad(u.getMinutes()):'업로드 전',rowBrand(r),r.picker||'']});
     const ws=XLSX.utils.aoa_to_sheet([head,...data]);
-    ws['!cols']=[{wch:11},{wch:6},{wch:7},{wch:6},{wch:18},{wch:13},{wch:44},{wch:8},{wch:8},{wch:8},{wch:12},{wch:18},{wch:18},{wch:24},{wch:16},{wch:9}];
-    ws['!autofilter']={ref:'A1:P'+(data.length+1)};
+    ws['!cols']=[{wch:11},{wch:6},{wch:7},{wch:6},{wch:18},{wch:13},{wch:44},{wch:8},{wch:8},{wch:8},{wch:12},{wch:18},{wch:18},{wch:24},{wch:16},{wch:9},{wch:10}];
+    ws['!autofilter']={ref:'A1:Q'+(data.length+1)};
     const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'입출고 기록');
     const name=$('me').value.trim();
     const span=from===to?from.replace(/-/g,''):from.replace(/-/g,'')+'-'+to.replace(/-/g,'');
@@ -1333,7 +1410,7 @@ const SLACK = (() => {
     let reqs=[], tab='todo', openId='';const skip=new Set();  // CJ 파일에서 뺄 요청 (체크 해제)
     {const f=new Date();f.setDate(f.getDate()-62);
      onValue(query(ref(fdb,ROOT+'/requests'),orderByKey(),startAt('r'+f.getTime())),s=>{const v=s.val()||{};reqs=Object.values(v).filter(r=>r&&r.id);purge();renderShip()},()=>{});}
-    onValue(ref(fdb,ROOT+'/config/slack'),s=>{const v=s.val()||{};SLACK.set(v);if(document.activeElement!==$('slkLogi'))$('slkLogi').value=v.logi||'';if(document.activeElement!==$('slkHq'))$('slkHq').value=v.hq||''},()=>{});
+    onValue(ref(fdb,ROOT+'/config/slack'),s=>{const v=s.val()||{};SLACK.set(v);pickCfg=v.picking||null;[1,2,3].forEach(i=>{const L=(pickCfg&&pickCfg.list||[])[i-1]||{};if(document.activeElement!==$('pkName'+i))$('pkName'+i).value=L.label||'';if(document.activeElement!==$('pkUrl'+i))$('pkUrl'+i).value=L.url||''});if(document.activeElement!==$('pkKey'))$('pkKey').value=(pickCfg&&pickCfg.key)||'';if(document.activeElement!==$('slkLogi'))$('slkLogi').value=v.logi||'';if(document.activeElement!==$('slkHq'))$('slkHq').value=v.hq||''},()=>{});
     const me=byName;
     const sMsg=(t,err)=>{const m=$('shipMsg');m.className='msg'+(err?' err':'');m.textContent=t};
     const tabs={todo:'처리할 요청',file:'송장 출력 중',sent:'발송 완료',cancel:'취소'};
@@ -1395,7 +1472,7 @@ const SLACK = (() => {
           const sel=el('select',{'aria-label':it.label+' 출고 창고',class:'sitesel'});sel.appendChild(el('option',{value:'',text:'창고?'}));SITES.forEach(s=>{const o=el('option',{text:s});if(s===st)o.selected=true;sel.appendChild(o)});
           sel.disabled=locked||!!(st&&prog(r,itemUnit(r,it)));if(!st&&sq>0&&!locked){sel.classList.add('miss');sel.title=NEED_MSG}
           sel.onchange=()=>update(ref(fdb,ROOT+'/requests/'+r.id+'/items/'+i),{site:sel.value||null}).catch(()=>sMsg('저장하지 못했어요.',true));
-          itemsBox.appendChild(el('div',{class:'irow'+(sq<it.qty?' short':'')},[sel,el('span',{},[it.label+' ',el('span',{class:'code',text:(sq<it.qty?(it.qty+' → '+sq):'× '+it.qty)+' · '+itemBrand(it)})])]))});
+          itemsBox.appendChild(el('div',{class:'irow'+(sq<it.qty?' short':'')},[sel,el('span',{},[it.label+' ',it.part?el('b',{class:'partb',text:'구성품만: '+it.part+' '}):null,el('span',{class:'code',text:(sq<it.qty?(it.qty+' → '+sq):'× '+it.qty)+' · '+itemBrand(it)})])]))});
         if(needSite(r)&&!locked)itemsBox.appendChild(el('div',{class:'need',text:'창고 선택 필요'}));
         const progBox=el('div',{});if(r.method==='parcel'&&unitsOf(r).length>1||r.prog)unitsOf(r).forEach(u=>{const p=prog(r,u);progBox.appendChild(el('div',{class:'code',text:u+' '+(p==='sent'?'발송 '+trkOf(r,u):p==='file'?'송장 출력 중':'대기')}))});
         const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
@@ -1407,7 +1484,7 @@ const SLACK = (() => {
         const tr=el('tr',{class:(r.method==='bulk'?'bulkrow':'')+(short?' shortrow':'')},[
           el('td',{class:'code',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())+'\n'+r.no}),
           el('td',{},[el('span',{class:mcls,text:SHIP.METHODS[r.method]})]),
-          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?'재고 차감 없음':'재고 차감: 재출고(사고처리)'}):null]),
+          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.part)?'구성품 뺀 상품만 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
           el('td',{},[el('div',{text:r.purgedAt?SHIP.maskName(r.name):r.name}),r.batch?el('div',{class:'code',text:r.batch.title}):null]),
           el('td',{},[itemsBox]),
           el('td',{},[el('span',{class:'pill '+stC,text:stT}),progBox,!r.prog&&r.tracking?el('div',{class:'code',text:r.tracking}):null,]),
@@ -1477,7 +1554,7 @@ const SLACK = (() => {
       const at0=Date.now();let n=0,cnt=0;const reason=r.csReason||SHIP.reasonFor(r.dest,r.purpose);const P='requests/'+r.id+'/';
       const trk=Object.assign({},r.trk||{});
       for(const u of units){const s=siteU(u);const ids=[];const tk=trkByUnit[u]||patch.tracking||'';if(tk)trk[u]=tk;
-        live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct)return;const q=SHIP.shipQty(it);const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
+        live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct&&!it.part)return;/* 구성품을 빼서 보낸 줄은 그 상품 재고 차감 */const q=SHIP.shipQty(it);const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
           fan['days/'+date+'/'+id]={id,date,at:now,kind:'out',wh:stockOf(s),to:'',reason,code:it.code,barcode:p.barcode||'',label:it.label,qa:q,qb:0,req:r.by||'',memo:r.no+(s==='3창고'?' · 3창고':'')+' · '+r.purpose+(r.csOrder?' · 주문 '+r.csOrder:'')+(r.batch?' · '+r.batch.title:'')+(tk?' · '+tk:''),by:me(),uploadedAt:0,src:r.cs?'cs:'+r.cs.id:'req:'+r.id}});
         fan[P+'prog/'+u]='sent';if(tk)fan[P+'trk/'+u]=tk;fan[P+'ledger/'+u]=ids;cnt+=ids.length}
       if(Array.isArray(r.ledger))fan[P+'ledgerOld']=r.ledger;
@@ -1496,7 +1573,7 @@ const SLACK = (() => {
       if(r.method==='quick'){const q=patch.quick,m=[];if(!q.driver)m.push('기사님 연락처');if(!q.depart)m.push('출발 시간');if(!q.vehicle)m.push('차량');if(m.length)return sMsg('채워야 할 것: '+m.join(', '),true)}
       if(r.method==='bulk'&&!patch.bulk.how)return sMsg('출고 방식(택배·화물·직납)을 넣어주세요.',true);
       const fan={},date=today();const n=sentFan(r,openUnits(r),{},patch,fan,date);
-      try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+' 발송 완료. '+(r.nodeduct?'재고 차감 없는 CS 건이라 기록부 출고는 안 남겨요.':'기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.'));SLACK.sent(Object.assign({},r,patch),true,fan['requests/'+r.id+'/tracking']||'');if($('day').value!==date){$('day').value=date;listenDay()}}
+      try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+' 발송 완료. '+(n?'기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.':'재고 차감 없는 CS 건이라 기록부 출고는 안 남겨요.'));SLACK.sent(Object.assign({},r,patch),true,fan['requests/'+r.id+'/tracking']||'');if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(e){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.',true)}
     }
     // CJ 등록 파일: 실제 출고 창고(1·2·3창고)마다 따로 (송장 출력 작업자가 달라서). 한 요청에 창고가 여럿이면 창고마다 송장이 따로 나가요
@@ -1559,7 +1636,11 @@ const SLACK = (() => {
     // Slack 알림 설정
     $('slkSave').onclick=async()=>{const v={logi:$('slkLogi').value.trim(),hq:$('slkHq').value.trim()};const m=$('slkMsg');
       if([v.logi,v.hq].some(u=>u&&!SLACK.ok(u))){m.className='msg err';m.textContent='웹훅 주소는 https://hooks.slack.com/services/ 로 시작해야 해요.';return}
-      try{await set(ref(fdb,ROOT+'/config/slack'),v);m.className='msg';m.textContent='저장했어요.'}catch(e){m.className='msg err';m.textContent='저장하지 못했어요. (Firebase 규칙에 config/slack 이 들어갔는지 확인)'}};
+      try{await update(ref(fdb,ROOT+'/config/slack'),v);m.className='msg';m.textContent='저장했어요.'}catch(e){m.className='msg err';m.textContent='저장하지 못했어요. (Firebase 규칙에 config/slack 이 들어갔는지 확인)'}};
+    $('pkSave').onclick=async()=>{const m=$('pkMsg');const list=[1,2,3].map(i=>({label:$('pkName'+i).value.trim(),url:$('pkUrl'+i).value.trim()})).filter(x=>x.url);
+      if(list.some(x=>!/^https:\/\/script\.google(usercontent)?\.com\//.test(x.url))){m.className='msg err';m.textContent='스크립트 주소는 https://script.google.com/ 으로 시작해야 해요.';return}
+      try{await update(ref(fdb,ROOT+'/config/slack'),{picking:{list,key:$('pkKey').value.trim()}});m.className='msg';m.textContent='저장했어요.'}catch(e){m.className='msg err';m.textContent='저장하지 못했어요.'}};
+    $('pkTestBtn').onclick=async()=>{const m=$('pkMsg');m.className='msg';m.textContent='조회 중';const r=await lookupPick($('pkTest').value);m.className='msg'+(r.err?' err':'');m.textContent=r.err||(r.hits.length?r.hits.map(h=>h.name+' ('+tabDate(h.tab)+' · '+h.src+')').join(', '):'못 찾았어요 ('+r.n+'개 시트 조회)')};
     $('slkTest').onclick=async()=>{const m=$('slkMsg');const a=$('slkLogi').value.trim(),b=$('slkHq').value.trim();if(!a&&!b){m.className='msg err';m.textContent='웹훅 주소를 먼저 넣어주세요.';return}
       await SLACK.post(a,':wave: 출고 요청 알림 시험이에요 (물류 채널).');if(b&&b!==a)await SLACK.post(b,':wave: 출고 요청 알림 시험이에요 (본사 채널).');m.className='msg';m.textContent='시험 메시지를 보냈어요. Slack 채널에 왔는지 확인하세요.'};
   }
