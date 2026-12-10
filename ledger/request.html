@@ -177,6 +177,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .partb{color:var(--warn);font-weight:600}
 .cspickr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px}.cspickr .pkin{flex:1 1 220px;flex-direction:row;align-items:center;gap:6px;font-size:13px}.cspickr .pkin input{flex:1}
 .pkchip{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:3px 10px;cursor:pointer}.pkchip.on{border-color:#7A4FB4;background:#EFE7FA;color:#6A3FA4;font-weight:600}
+.csstock.in{color:var(--in);font-weight:500}
 
 </style></head><body><div class="wrap">
   <header>
@@ -393,7 +394,7 @@ const SHIP = (() => {
     const rows = [CJ_HEAD];
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0)) continue;
-      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, it.part ? '구성품만: ' + it.part : '', '']);  // 구성품만 보낼 때는 관리자메모에
+      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송]' : '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }

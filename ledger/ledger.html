@@ -220,7 +220,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <button class="btn" id="cjDl2" type="button" disabled>2창고 CJ 등록 파일</button>
       <button class="btn" id="cjDl3" type="button" disabled>3창고 CJ 등록 파일</button>
       <button class="btn ghost small" id="cjDl" type="button" disabled>전체 한 번에</button>
-      <label class="btn ghost" for="cjRes">CJ 결과 파일 올리기</label><input id="cjRes" type="file" accept=".xlsx,.xls" hidden>
+      <label class="btn ghost" for="cjRes" title="여러 개를 한 번에 골라도 돼요">CJ 결과 파일 올리기</label><input id="cjRes" type="file" accept=".xlsx,.xls" multiple hidden>
     </div>
     <div class="uploads" style="margin-top:-4px">
       <button class="btn ghost small" id="cjRe1" type="button" hidden>1창고 다시 받기</button>
@@ -564,7 +564,7 @@ const SHIP = (() => {
     const rows = [CJ_HEAD];
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0)) continue;
-      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, it.part ? '구성품만: ' + it.part : '', '']);  // 구성품만 보낼 때는 관리자메모에
+      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송]' : '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
@@ -1587,24 +1587,28 @@ const SLACK = (() => {
     }
     // CJ 등록 파일: 실제 출고 창고(1·2·3창고)마다 따로 (송장 출력 작업자가 달라서). 한 요청에 창고가 여럿이면 창고마다 송장이 따로 나가요
     function cjRows(list,u){const out=[];for(const r of list){const its=live(r).filter(x=>itemUnit(r,x.it)===u).map(x=>x.it);if(its.length)out.push(Object.assign({},r,{no:cjNo(r,u),items:its}))}return out}
-    function cjDownload(list,u){const rs=cjRows(list,u);if(!rs.length)return '';
-      const d=new Date();const fname='CJ등록_'+siteU(u)+'_'+brandU(u)+'_'+SHIP.ymd(d).replace(/-/g,'')+'_'+SHIP.pad(d.getHours())+SHIP.pad(d.getMinutes())+'_'+rs.length+'건.xlsx';
-      SHIP.downloadAoa(SHIP.cjRegisterAoa(rs),'신창고',fname,[10,12,40,12,6,10,15,15,10,50,24,14,16,10,10]);return fname}
+    // CS 재발송 건은 파일을 따로 (창고 담당자가 CS 건인지 알 수 있게) — 결과 파일은 섞어서 올려도 돼요
+    async function cjDownload(list,u){const out=[];const groups=[list.filter(r=>!r.cs),list.filter(r=>r.cs)];
+      for(let g=0;g<2;g++){const rs=cjRows(groups[g],u);if(!rs.length)continue;if(out.length)await new Promise(res=>setTimeout(res,600));
+        const d=new Date();const fname='CJ등록_'+siteU(u)+'_'+brandU(u)+(g?'_CS재발송':'')+'_'+SHIP.ymd(d).replace(/-/g,'')+'_'+SHIP.pad(d.getHours())+SHIP.pad(d.getMinutes())+'_'+rs.length+'건.xlsx';
+        SHIP.downloadAoa(SHIP.cjRegisterAoa(rs),'신창고',fname,[10,12,40,12,6,10,15,15,10,50,24,14,16,10,10]);out.push(fname)}
+      return out}
     // 창고 담당자마다 자기 창고 파일만 받을 수 있게 (전체 한 번에도 가능)
     async function cjGet(sites){const names=[],fan={},at=Date.now();const touched=new Map();
-      for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>readyFor(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;const nm=cjDownload(list,u);if(nm)names.push(nm);
+      for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>readyFor(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;names.push(...await cjDownload(list,u));
         list.forEach(r=>{fan['requests/'+r.id+'/prog/'+u]='file';if(!touched.has(r.id))touched.set(r.id,{r,s:new Set()});touched.get(r.id).s.add(u)});await new Promise(res=>setTimeout(res,600))}
       for(const {r,s} of touched.values()){if(unitsOf(r).every(x=>s.has(x)||prog(r,x))){fan['requests/'+r.id+'/status']='file';fan['requests/'+r.id+'/fileAt']=at}}
       if(!names.length)return;
-      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+names.join(', ')+' 파일을 받았어요. CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
+      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
     $('cjSkip').onclick=()=>{skip.clear();renderShip()};
     $('cjUrg').onchange=renderShip;$('csOnly').onchange=renderShip;
     $('cjNone').onclick=()=>{reqs.filter(r=>r.status==='req'&&r.method==='parcel').forEach(r=>skip.add(r.id));renderShip()};
     $('cjDl').onclick=()=>cjGet(SITES);SITES.forEach(s=>{$('cjDl'+s[0]).onclick=()=>cjGet([s]);$('cjRe'+s[0]).onclick=()=>cjRe([s])});
-    async function cjRe(sites){const names=[];for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>fileIn(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;const nm=cjDownload(list,u);if(nm)names.push(nm);await new Promise(res=>setTimeout(res,600))}
+    async function cjRe(sites){const names=[];for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>fileIn(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;names.push(...await cjDownload(list,u));await new Promise(res=>setTimeout(res,600))}
       if(names.length)sMsg(names.join(', ')+' 파일을 다시 받았어요. 이미 CJ에 올린 건이면 중복 등록하지 않게 주의하세요.')}
     // CJ 결과 파일 → 송장번호 짝짓기 (요청번호 뒤 -1/-2/-3 은 창고)
-    $('cjRes').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+    $('cjRes').onchange=async e=>{const files=[...e.target.files];e.target.value='';const msgs=[];for(const f of files){await cjResFile(f);msgs.push((files.length>1?f.name+': ':'')+$('shipMsg').textContent)}if(files.length>1)sMsg(msgs.join(' / '))};
+    async function cjResFile(file){if(!file)return;
       let rows;try{rows=SHIP.parseCjResult(SHIP.readSheet(await file.arrayBuffer()))}catch(err){return sMsg('파일을 읽지 못했어요.',true)}
       if(!rows)return sMsg('CJ 결과 파일(운송장번호 칸이 있는 파일)이 아니에요.',true);
       const cand=reqs.filter(r=>r.method==='parcel'&&(r.status==='file'||r.status==='req'));
@@ -1621,7 +1625,7 @@ const SLACK = (() => {
         const tb={};us.forEach(u=>tb[u]=[...m[u]].join(', '));nled+=sentFan(r,us,tb,{},fan,date);nreq++;
         const dn=unitsOf(r).every(u=>us.includes(u)||prog(r,u)==='sent');if(!dn)part++;notes.push([r,dn,fan['requests/'+r.id+'/tracking']||''])}
       try{await update(ref(fdb,ROOT),fan);notes.forEach(([r,dn,tk])=>SLACK.sent(r,dn,tk));sMsg('송장번호 '+nreq+'건을 짝지어 발송 처리했어요. 기록부 출고 '+nled+'건 추가.'+(part?' 다른 창고·브랜드 송장이 아직 남은 요청 '+part+'건.':'')+(miss?' 짝을 못 찾은 줄 '+miss+'개.':'')+(noSite?' 창고가 정해지지 않은 요청 '+noSite+'건은 건너뛰었어요.':''));if($('day').value!==date){$('day').value=date;listenDay()}}
-      catch(err){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 올려주세요.',true)}};
+      catch(err){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 올려주세요.',true)}}
     // 검수 사진 (줄여서 저장)
     function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{try{const M=1280;let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,M/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))}catch(e){URL.revokeObjectURL(u);rej(e)}};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};img.src=u})}
     const readRaw=f=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(f)});
