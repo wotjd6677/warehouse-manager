@@ -160,6 +160,9 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .csonly{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:6px 0}.csonly #csPick{flex:1;min-width:240px;line-height:1.6}
 #csOnlyL.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}
 #csShipView.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}
+#csAnaView.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}#csAnaBox label.sub{display:flex;flex-direction:column;gap:2px}
+.csblk{border-top:1px dashed var(--line);padding-top:6px}.csblkh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.csblkh .cstgt{margin-left:auto}
+.cstgt[aria-pressed="true"]{color:#6A3FA4;font-weight:600;text-decoration:none}
 
 </style></head><body><div class="wrap">
   <header>
@@ -278,13 +281,22 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
             </label>
             <label for="csOrder">주문번호<input id="csOrder" type="text" autocomplete="off" placeholder="사방넷·쇼핑몰 주문번호"></label>
             <label for="csTrk">운송장번호 <small class="rhint">불량·오배송·파손 건은 원래 나간 송장(또는 회수 송장)을 넣어두면 나중에 찾기 쉬워요</small><input id="csTrk" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 6890 1234 5678"></label>
-            <div class="full">
-              <div class="sub">상품 — 위 검색에서 고르면 여기 담겨요. 차감·발송 없이 기록만 할 땐 비워도 돼요.</div>
+            <div class="full csblk" id="csIssueBlk">
+              <div class="csblkh"><b>사고 상품</b> <span class="sub">문제가 생긴 상품 (오배송은 원래 주문한 상품) — 주간 분석 기준</span><button type="button" class="row-del cstgt" data-t="issue" aria-pressed="true">여기에 담기</button></div>
               <table class="csitems"><tbody id="csItems"></tbody></table>
+            </div>
+            <div class="full csblk" id="csWrongBlk" hidden>
+              <div class="csblkh"><b>잘못 나간 상품</b> <span class="sub">오배송으로 실제 고객에게 간 상품 (선택)</span><button type="button" class="row-del cstgt" data-t="wrong" aria-pressed="false">여기에 담기</button></div>
+              <table class="csitems"><tbody id="csWrongItems"></tbody></table>
             </div>
             <label class="full chk" for="csDeduct"><input type="checkbox" id="csDeduct"> 재고 차감 — 사방넷 출고 파일에 '재출고(사고처리)'로 담기</label>
             <label class="full chk" for="csShip"><input type="checkbox" id="csShip"> 택배로 다시 보내기 — 창고 CJ 송장 등록 파일에 담기</label>
             <small class="full rhint" id="csHint"></small>
+            <label class="full chk" for="csSame" id="csSameL" hidden><input type="checkbox" id="csSame" checked> 보낼(차감할) 상품이 사고 상품과 같아요 — 다른 상품을 보내면 체크를 빼세요</label>
+            <div class="full csblk" id="csSendBlk" hidden>
+              <div class="csblkh"><b>다시 보낼 상품</b> <span class="sub">실제로 나가는 상품 — 재고 차감·CJ 파일은 이 목록 기준</span><button type="button" class="row-del cstgt" data-t="send" aria-pressed="false">여기에 담기</button></div>
+              <table class="csitems"><tbody id="csSendItems"></tbody></table>
+            </div>
             <div class="full form csship" id="csShipBox" hidden>
               <label for="csName"><span class="rq">받는 분</span><input id="csName" type="text" autocomplete="off"></label>
               <label for="csPhone"><span class="rq">전화번호</span><input id="csPhone" type="tel" autocomplete="off" placeholder="010-0000-0000"></label>
@@ -352,6 +364,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
         <button class="btn ghost" id="csTrkDl" type="button" disabled title="CS 택배 재발송 건 중 송장이 나왔고 아직 안 받은 건 — 주문번호·송장번호 대량 등록용">CS 재발송 송장 파일</button>
         <button class="btn ghost small" id="csTrkUrg" type="button" disabled title="급건으로 등록한 재발송 건 중 송장 나온 것만">급건만</button>
         <button class="btn ghost" id="csShipView" type="button">CS 재발송 현황</button>
+        <button class="btn ghost" id="csAnaView" type="button">CS 사고 분석 (주간 보고)</button>
       </div>
       <div class="csrep" id="csRepBox" hidden>
         <textarea id="csRepText" rows="16" readonly aria-label="CS 보고 내용"></textarea>
@@ -360,6 +373,18 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <div class="csrep" id="csShipBox2" hidden>
         <div class="uploads" style="margin:0"><b>CS 재발송 현황</b><select id="csShipF" style="width:auto" aria-label="보기"><option value="">전체</option><option value="wait">송장 대기</option><option value="trk">송장 나옴 (파일 안 받음)</option><option value="done">파일 받음</option></select><span class="sub" id="csShipSum"></span><button class="btn ghost small" id="csShipClose" type="button">닫기</button></div>
         <div class="tablewrap"><table class="ptable"><thead><tr><th>접수일</th><th></th><th>브랜드</th><th>사고 유형</th><th>주문번호</th><th>상품</th><th>송장번호</th><th>송장 파일</th></tr></thead><tbody id="csShipBody"></tbody></table></div>
+      </div>
+      <div class="csrep" id="csAnaBox" hidden>
+        <div class="uploads" style="margin:0;align-items:flex-end"><b>CS 사고 분석</b>
+          <label for="aFrom" class="sub">기간<span style="display:flex;gap:4px;align-items:center"><input id="aFrom" type="date" style="width:auto"> ~ <input id="aTo" type="date" style="width:auto"></span></label>
+          <button class="btn ghost small" type="button" data-w="0">이번 주</button><button class="btn ghost small" type="button" data-w="1">지난 주</button><button class="btn ghost small" type="button" data-w="m">이번 달</button>
+          <label for="aType" class="sub">사고 유형<select id="aType" style="width:auto"><option value="">전체</option></select></label>
+          <label for="aBrand" class="sub">브랜드<select id="aBrand" style="width:auto"><option value="">전체</option><option>무타공</option><option>홈비</option><option>프레스룸</option><option>케리프</option></select></label>
+          <label for="aMin" class="sub">보고 기준<select id="aMin" style="width:auto"><option value="1">1건 이상</option><option value="2" selected>2건 이상</option><option value="3">3건 이상</option></select></label>
+          <button class="btn small" id="aGo" type="button">보기</button><button class="btn ghost small" id="aXls" type="button">엑셀</button><button class="btn ghost small" id="aClose" type="button">닫기</button></div>
+        <div class="msg" id="aMsg"></div>
+        <div class="tablewrap" id="aWrap" hidden><table class="ptable"><thead><tr><th>상품</th><th>사고 유형</th><th class="num">건수</th><th class="num">수량</th><th>브랜드</th><th>주문번호 · 메모</th></tr></thead><tbody id="aBody"></tbody></table></div>
+        <div id="aRepWrap" hidden><div class="sub">주간 보고 문구 — 오배송은 메모에 "→ 일반으로"처럼 적어두면 같이 들어가요. 고쳐서 복사해도 돼요.</div><textarea id="aRep" rows="8" aria-label="주간 보고 문구"></textarea><div><button class="btn small" id="aCopy" type="button">복사</button> <span class="msg" id="aCopyMsg"></span></div></div>
       </div>
       <div class="psearch">
         <label for="pq" class="grow">지난 기록 찾기 (업로드한 건 포함, 날짜 상관없이)
@@ -772,6 +797,7 @@ const SLACK = (() => {
 
   // ---------- form ----------
   function setKind(k){kind=k;$('kOut').setAttribute('aria-pressed',k==='out');$('kIn').setAttribute('aria-pressed',k==='in');$('kMove').setAttribute('aria-pressed',k==='move');$('kCs').setAttribute('aria-pressed',k==='cs');
+    $('q').placeholder='예: 칫솔꽂이, 100677-0001';
     document.querySelectorAll('.regf').forEach(x=>x.hidden=k==='cs');$('csBox').hidden=k!=='cs';$('addBtn').textContent=k==='cs'?'CS 기록 추가':'기록 추가';
     if(k==='cs'){picked=null;$('picked').hidden=true;$('whHint').textContent='';renderCs();updateAdd();return}
     $('wh2Box').hidden=k!=='move';$('whLabel').textContent=k==='move'?'출발 창고':'창고';
@@ -811,9 +837,10 @@ const SLACK = (() => {
   // 사고 1건 = 'cs' 기록 1줄 (CS 보고에서 셈). 재고 차감은 상품별 출고 기록(재출고(사고처리))으로 따로, 택배 재발송은 출고 요청으로 따로 남겨요.
   // 받는 사람 연락처·주소는 로그인해야 보이는 출고 요청에만 저장하고, 기록부(누구나 보는 곳)에는 남기지 않아요.
   const rReason=r=>r.kind==='cs'?'CS·'+r.csType:r.reason;
-  const hay=r=>[r.brand,r.label,r.code,r.req,r.memo,r.reason,r.by,r.orderNo,r.trk,r.shipTrk,r.shipNo,...(r.items||[]).map(x=>x.label+' '+x.code)].join(' ');
-  const whText=r=>r.kind==='move'?r.wh+'→'+r.to:r.kind==='cs'?[...new Set((r.items||[]).map(x=>x.site).filter(Boolean))].join('·'):r.wh;
-  const csSum=r=>(r.items||[]).length?r.items.map(x=>x.label+' × '+x.qty).join(', '):'(상품 없음)';
+  const hay=r=>[r.brand,r.label,r.code,r.req,r.memo,r.reason,r.by,r.orderNo,r.trk,r.shipTrk,r.shipNo,...[...(r.items||[]),...(r.wrongItems||[]),...(r.sendItems||[])].map(x=>x.label+' '+x.code)].join(' ');
+  const whText=r=>r.kind==='move'?r.wh+'→'+r.to:r.kind==='cs'?[...new Set((r.sendItems||r.items||[]).map(x=>x.site).filter(Boolean))].join('·'):r.wh;
+  const lst=L=>L.map(x=>x.label+' × '+x.qty).join(', ');
+  const csSum=r=>((r.items||[]).length?lst(r.items):'(상품 없음)')+((r.wrongItems||[]).length?' → 잘못 나감: '+r.wrongItems.map(x=>x.label).join(', '):'')+((r.sendItems||[]).length?' / 보낸 상품: '+lst(r.sendItems):'');
   const memoText=r=>[r.orderNo&&'주문 '+r.orderNo,r.trk&&'송장 '+r.trk,r.memo].filter(Boolean).join(' · ');
   const csState=r=>[r.deduct?'재고 차감':'재고 변동 없음',r.shipReq?('택배 재발송 '+r.shipNo+(r.shipTrk?' · '+r.shipTrk:' · 송장 대기')):''].filter(Boolean).join(' / ');
   function statusPill(r){
@@ -821,27 +848,36 @@ const SLACK = (() => {
       if(r.shipReq)w.appendChild(el('span',{class:'pill '+(r.shipTrk?'i':'wait'),text:r.shipTrk?'재발송 '+r.shipTrk:'재발송 송장 대기'}));return w}
     return r.uploadedAt?el('span',{class:'pill done',text:'업로드 완료 '+pad(new Date(r.uploadedAt).getHours())+':'+pad(new Date(r.uploadedAt).getMinutes())}):el('span',{class:'pill wait',text:'업로드 전'});
   }
-  let csItems=[], authUser=null;
-  function csAdd(p){const f=csItems.find(x=>x.code===p.code);if(f)f.qty++;else csItems.push({code:p.code,label:label(p),qty:1,site:siteFor(p)});csAutoBrand();renderCs();updateAdd()}
-  function csAutoBrand(){const bs=[...new Set(csItems.map(x=>brandOf(byCode.get(x.code))).filter(Boolean))];if(bs.length===1)$('csBrand').value=bs[0]}
-  function renderCs(){const tb=$('csItems');tb.replaceChildren();
-    if(!csItems.length){tb.appendChild(el('tr',{},[el('td',{class:'sub',text:'담긴 상품 없음'})]));}
-    csItems.forEach((it,i)=>{
+  // 상품 목록 3가지: 사고 상품(분석·보고 기준) / 잘못 나간 상품(오배송일 때) / 다시 보낼 상품(사고 상품과 다를 때)
+  let csL={issue:[],wrong:[],send:[]}, csTarget='issue', authUser=null;
+  const csNeedOut=()=>$('csDeduct').checked||$('csShip').checked;
+  const csSame=()=>$('csSame').checked;
+  const sendList=()=>csSame()?csL.issue:csL.send;  // 실제로 나가는(차감·택배) 상품
+  function csAdd(p){const L=csL[csTarget];const f=L.find(x=>x.code===p.code);if(f)f.qty++;else L.push({code:p.code,label:label(p),qty:1,site:siteFor(p)});if(csTarget==='issue')csAutoBrand();renderCs();updateAdd()}
+  function csAutoBrand(){const bs=[...new Set(csL.issue.map(x=>brandOf(byCode.get(x.code))).filter(Boolean))];if(bs.length===1)$('csBrand').value=bs[0]}
+  function csVis(){const out=csNeedOut();$('csWrongBlk').hidden=$('csType').value!=='오배송';$('csSameL').hidden=!out;$('csSendBlk').hidden=!out||csSame();
+    if(csTarget==='wrong'&&$('csWrongBlk').hidden||csTarget==='send'&&$('csSendBlk').hidden)csTarget='issue';
+    document.querySelectorAll('.cstgt').forEach(b=>{const on=b.dataset.t===csTarget;b.setAttribute('aria-pressed',on);b.textContent=on?'검색하면 여기에 담겨요':'여기에 담기'});
+    $('q').placeholder=csTarget==='issue'?'사고 상품 검색':csTarget==='wrong'?'잘못 나간 상품 검색':'다시 보낼 상품 검색'}
+  function renderList(key,withSite){const tb=$({issue:'csItems',wrong:'csWrongItems',send:'csSendItems'}[key]);tb.replaceChildren();const L=csL[key];
+    if(!L.length){tb.appendChild(el('tr',{},[el('td',{class:'sub',text:'담긴 상품 없음'})]));}
+    L.forEach((it,i)=>{
       const q=el('input',{type:'number',min:'1',value:String(it.qty),inputmode:'numeric','aria-label':'수량',class:'qin'});q.oninput=()=>{it.qty=Math.max(0,parseInt(q.value,10)||0);updateAdd()};
       const sel=el('select',{class:'sitesel','aria-label':'출고 창고'},[el('option',{value:'',text:'창고 선택'}),...SITES.map(s=>el('option',{text:s}))]);sel.value=it.site||'';sel.classList.toggle('miss',!it.site);sel.onchange=()=>{it.site=sel.value;sel.classList.toggle('miss',!it.site);updateAdd()};
-      const x=el('button',{type:'button',class:'row-del',text:'빼기'});x.onclick=()=>{csItems.splice(i,1);renderCs();updateAdd()};
-      const ex=isExt(byCode.get(it.code));tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code+(ex?' · '+String(byCode.get(it.code).abbr).toUpperCase()+' 상품 (따로 처리)':'')})]),el('td',{},[q]),el('td',{},[ex?el('span',{class:'pill done',text:'따로'}):sel]),el('td',{},[x])]));
-    });
-  }
+      const x=el('button',{type:'button',class:'row-del',text:'빼기'});x.onclick=()=>{L.splice(i,1);renderCs();updateAdd()};
+      const ex=isExt(byCode.get(it.code));
+      tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code+(ex?' · '+String(byCode.get(it.code).abbr).toUpperCase()+' 상품 (따로 처리)':'')})]),el('td',{},[q]),el('td',{},[withSite?(ex?el('span',{class:'pill done',text:'따로'}):sel):null]),el('td',{},[x])]));
+    })}
+  function renderCs(){csVis();const out=csNeedOut();renderList('issue',out&&csSame());renderList('wrong',false);renderList('send',true)}
   const csF=id=>$(id).value.trim();
   function csMissing(){const m=[];const ded=$('csDeduct').checked,shp=$('csShip').checked;
     if(!$('csType').value)m.push('사고 유형');
     if(!$('csBrand').value)m.push('브랜드');
-    if((ded||shp)&&!csItems.length)m.push('상품');
-    if(csItems.some(x=>!(x.qty>0)))m.push('수량');
-    const ext=csItems.filter(x=>isExt(byCode.get(x.code)));
-    if((ded||shp)&&ext.length)m.push('3PL·대신 상품 빼기 (따로 처리돼서 차감·재발송 안 해요)');
-    if((ded||shp)&&csItems.some(x=>!x.site&&!isExt(byCode.get(x.code))))m.push('상품별 출고 창고');
+    const S=sendList();
+    if((ded||shp)&&!S.length)m.push(csSame()?'상품':'다시 보낼 상품');
+    if([...csL.issue,...csL.wrong,...csL.send].some(x=>!(x.qty>0)))m.push('수량');
+    if((ded||shp)&&S.some(x=>isExt(byCode.get(x.code))))m.push('3PL·대신 상품 빼기 (따로 처리돼서 차감·재발송 안 해요)');
+    if((ded||shp)&&S.some(x=>!x.site&&!isExt(byCode.get(x.code))))m.push('보낼 상품 출고 창고');
     if(shp){if(!csF('csName'))m.push('받는 분');if(!csF('csPhone'))m.push('전화번호');if(!csF('csAddr'))m.push('주소');if(!authUser)m.push('로그인 (맨 위 출고 요청 칸 · CS파트는 본사 계정)')}
     if(!$('me').value.trim())m.push('입력자 이름');
     return m}
@@ -850,21 +886,25 @@ const SLACK = (() => {
     const am=$('addMsg');if(m.length&&$('csType').value){delete am.dataset.keep}if(!am.dataset.keep){am.className='msg';am.textContent=m.length?'채워야 할 것: '+m.join(', '):''}}
   function csHint(){const t=$('csType').value;const ded=$('csDeduct').checked,shp=$('csShip').checked;
     $('csHint').textContent=!t?'':(ded?'재고 차감: 담은 상품이 사방넷 출고 파일(1·2창고)에 \'재출고(사고처리)\'로 들어가요'+(shp?' — 택배로 보내면 송장이 나온 뒤(CJ 결과 파일 등록 때) 들어가요.':'.'):'재고 변동 없이 사고 기록만 남겨요 (누락·송장 분실·확인 어려운 오배송처럼 사방넷에서 이미 빠진 재고).')+(shp?' 택배: 상품 창고별 CJ 등록 파일에 담기고, 송장번호가 나오면 이 기록에 붙어요.':'')}
-  $('csType').addEventListener('change',()=>{$('csDeduct').checked=CS_DEDUCT.has($('csType').value);csHint();updateAdd()});
-  ['csDeduct','csShip'].forEach(id=>$(id).addEventListener('change',()=>{$('csShipBox').hidden=!$('csShip').checked;csHint();updateAdd()}));
+  $('csType').addEventListener('change',()=>{$('csDeduct').checked=CS_DEDUCT.has($('csType').value);csHint();renderCs();updateAdd()});
+  ['csDeduct','csShip'].forEach(id=>$(id).addEventListener('change',()=>{$('csShipBox').hidden=!$('csShip').checked;csHint();renderCs();updateAdd()}));
+  $('csSame').addEventListener('change',()=>{if(!csSame()){csTarget='send';if(!csL.send.length)csL.send=csL.issue.map(x=>Object.assign({},x))}renderCs();updateAdd()});
+  document.querySelectorAll('.cstgt').forEach(b=>b.onclick=()=>{csTarget=b.dataset.t;csVis();$('q').focus()});
   ['csName','csPhone','csAddr'].forEach(id=>$(id).addEventListener('input',updateAdd));$('csBrand').addEventListener('change',updateAdd);
   async function csSubmit(){
     if(csMissing().length)return;$('addBtn').disabled=true;
     const now=new Date(),date=today(),id='c'+now.getTime()+Math.random().toString(36).slice(2,6);
     const csType=$('csType').value,brand=$('csBrand').value,ded=$('csDeduct').checked,shp=$('csShip').checked,orderNo=csF('csOrder'),trk=csF('csTrk'),memo=csF('memo'),req=csF('req'),by=byName();
-    const items=csItems.filter(x=>x.qty>0).map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site||''}));
+    const mk=L=>L.filter(x=>x.qty>0).map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site||''}));
+    const items=mk(csL.issue), wrongItems=csType==='오배송'?mk(csL.wrong):[], diff=(ded||shp)&&!csSame(), out=diff?mk(csL.send):items;
     const doc={id,date,at:now.getTime(),kind:'cs',csType,brand,reason:'CS·'+csType,deduct:ded,orderNo,trk,items,label:items.map(x=>x.label).join(', '),code:'',qa:0,qb:0,req,memo,by,uploadedAt:0};
+    if(wrongItems.length)doc.wrongItems=wrongItems;if(diff)doc.sendItems=out;
     const fan={};let rq=null;
     if(shp){const rid=SHIP.newId();rq={id:rid,no:SHIP.newNo(),at:now.getTime(),day:date,by:$('me').value.trim()||req,dept:'CS파트',method:'parcel',dest:'customer',purpose:'CS '+csType+' ('+brand+')',orderNo:'',
         name:csF('csName'),phone:csF('csPhone'),phone2:'',zip:csF('csZip'),addr:csF('csAddr'),msg:csF('csMsg'),wish:'',bulkRef:'',memo:[orderNo&&'주문 '+orderNo,memo].filter(Boolean).join(' · '),
-        items:items.map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site,brand})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:ded?'재출고(사고처리)':'',nodeduct:!ded,csOrder:orderNo};
+        items:out.map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site,brand})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:ded?'재출고(사고처리)':'',nodeduct:!ded,csOrder:orderNo};
       doc.shipReq=rid;doc.shipNo=rq.no;doc.urgent=rq.urgent;fan['requests/'+rid]=rq}
-    else if(ded){items.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
+    else if(ded){out.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
     fan['days/'+date+'/'+id]=doc;
     const am=$('addMsg');
@@ -872,8 +912,8 @@ const SLACK = (() => {
       if(rq)try{SLACK.newReq(rq)}catch(e){}
       LS.set('ledger-req',req);LS.set('ledger-me',$('me').value.trim());LS.set('ledger-mepart',$('mePart').value);
       am.className='msg';am.dataset.keep='1';setTimeout(()=>{delete am.dataset.keep},6000);
-      am.textContent='CS 기록을 추가했어요: '+csType+(ded&&!shp?' · 재고 차감 '+items.length+'건이 출고 파일에 담겨요':'')+(rq?' · '+(rq.urgent?'급건 ':'')+'택배 재발송 요청 '+rq.no+' (창고 CJ 파일에 담겨요'+(ded?', 차감은 송장 나온 뒤':'')+')':'');
-      csItems=[];['csOrder','csTrk','memo','csName','csPhone','csZip','csAddr','csMsg'].forEach(k=>$(k).value='');$('csType').value='';$('csBrand').value='';$('csDeduct').checked=false;$('csShip').checked=false;$('csUrgent').checked=false;$('csShipBox').hidden=true;csHint();renderCs();
+      am.textContent='CS 기록을 추가했어요: '+csType+(ded&&!shp?' · 재고 차감 '+out.length+'건이 출고 파일에 담겨요':'')+(rq?' · '+(rq.urgent?'급건 ':'')+'택배 재발송 요청 '+rq.no+' (창고 CJ 파일에 담겨요'+(ded?', 차감은 송장 나온 뒤':'')+')':'');
+      csL={issue:[],wrong:[],send:[]};csTarget='issue';$('csSame').checked=true;['csOrder','csTrk','memo','csName','csPhone','csZip','csAddr','csMsg'].forEach(k=>$(k).value='');$('csType').value='';$('csBrand').value='';$('csDeduct').checked=false;$('csShip').checked=false;$('csUrgent').checked=false;$('csShipBox').hidden=true;csHint();renderCs();
       if($('day').value!==date){$('day').value=date;listenDay()}}
     catch(e){am.className='msg err';am.textContent=shp&&!authUser?'로그인이 풀렸어요. 맨 위에서 다시 로그인해주세요.':'저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.'}
     updateAdd();
@@ -919,6 +959,41 @@ const SLACK = (() => {
       tb.lastChild.onclick=()=>{$('day').value=r.date;$('fStat').value='';$('fText').value='';$('fKind').value='cs';listenDay()}})}
   $('csShipView').onclick=()=>{const b=$('csShipBox2');b.hidden=!b.hidden;$('csShipView').classList.toggle('on',!b.hidden);if(!b.hidden)renderCsShips()};
   $('csShipF').onchange=renderCsShips;$('csShipClose').onclick=()=>{$('csShipBox2').hidden=true;$('csShipView').classList.remove('on')};
+
+  // ---------- CS 사고 분석: 기간 안 사고를 상품 × 사고 유형으로 묶어서 (주간 보고 '특이사항') ----------
+  CS_TYPES.forEach(t=>$('aType').appendChild(el('option',{text:t})));
+  const pname=l=>String(l||'').replace(/^\s*[A-Z]\d{2}(-\d{2}){1,2}(-[A-Z0-9]+)?\.\s*/,'').replace(/^\s*[23]\s+/,'').trim();  // 'A05-07-03-R.' · '3 ' 같은 앞머리 빼기
+  function weekRange(w){const d=new Date();if(w==='m'){return [ymd(new Date(d.getFullYear(),d.getMonth(),1)),today()]}
+    const mon=new Date(d);mon.setDate(d.getDate()-((d.getDay()+6)%7)-7*Number(w));const end=new Date(mon);end.setDate(mon.getDate()+6);return [ymd(mon),w==='0'?today():ymd(end)]}
+  let anaGroups=[];
+  async function csAnalyze(){const from=$('aFrom').value,to=$('aTo').value,m=$('aMsg');m.className='msg';
+    if(!from||!to||from>to){m.className='msg err';m.textContent='기간을 다시 확인해주세요.';return}
+    m.textContent='모으는 중';let rows=[];
+    try{const snap=await get(query(ref(fdb,ROOT+'/days'),orderByKey(),startAt(from),endAt(to)));const v=snap.val()||{};for(const d in v)for(const id in v[d]){const r=v[d][id];if(r&&r.kind==='cs')rows.push(r)}}
+    catch(e){m.className='msg err';m.textContent='기록을 불러오지 못했어요. 인터넷 연결을 확인해주세요.';return}
+    const ft=$('aType').value,fb=$('aBrand').value;rows=rows.filter(r=>(!ft||r.csType===ft)&&(!fb||r.brand===fb));
+    const g=new Map();
+    rows.forEach(r=>{const its=(r.items||[]).length?r.items:[{label:'(상품 없음)',code:'',qty:0}];
+      its.forEach(it=>{const k=(it.code||it.label)+'|'+r.csType;if(!g.has(k))g.set(k,{name:pname(it.label),code:it.code,type:r.csType,n:0,q:0,brands:new Set(),notes:[]});
+        const x=g.get(k);x.n++;x.q+=it.qty||0;if(r.brand)x.brands.add(r.brand);const nt=[r.orderNo,r.memo].filter(Boolean).join(' / ');if(nt)x.notes.push(nt);(r.wrongItems||[]).forEach(w=>{x.wrong=x.wrong||{};const wn=pname(w.label);x.wrong[wn]=(x.wrong[wn]||0)+1})})});
+    anaGroups=[...g.values()].sort((a,b)=>b.n-a.n||b.q-a.q);
+    const tb=$('aBody');tb.replaceChildren();$('aWrap').hidden=!anaGroups.length;$('aRepWrap').hidden=!anaGroups.length;
+    if(!anaGroups.length){m.textContent=from+' ~ '+to+' 기간에 CS 사고 기록이 없어요.';return}
+    m.textContent=from+' ~ '+to+' · 사고 '+rows.length+'건 · 상품·유형 '+anaGroups.length+'가지 (많은 순)';
+    anaGroups.forEach(x=>tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:x.name}),el('div',{class:'code',text:x.code})]),el('td',{text:x.type}),el('td',{class:'num',text:String(x.n)}),el('td',{class:'num',text:String(x.q||'')}),el('td',{text:[...x.brands].join(', ')}),el('td',{class:'sub',text:x.notes.slice(0,6).join(' · ')+(x.notes.length>6?' 외 '+(x.notes.length-6):'')})])));
+    const min=+$('aMin').value;const top=anaGroups.filter(x=>x.n>=min&&x.code);
+    const memoHint=x=>{if(x.type!=='오배송')return '';if(x.wrong){const w=Object.entries(x.wrong).sort((a,b)=>b[1]-a[1])[0][0];const t=(w+(Object.keys(x.wrong).length>1?' 등':'')).replace(/\([^)]*\)\s*$/,'');const c=[...t].reverse().find(ch=>ch>='가'&&ch<='힣');const jo=c&&(c.charCodeAt(0)-0xAC00)%28&&(c.charCodeAt(0)-0xAC00)%28!==8?'으로':'로';return ' → '+w+(Object.keys(x.wrong).length>1?' 등':'')+jo}const h=x.notes.map(t=>(/(→\s*[^/·]+)/.exec(t)||[])[1]).filter(Boolean);return h.length?' '+h[0].trim():''};
+    $('aRep').value=top.length?top.map((x,i)=>'특이사항 '+(i+1)+'. '+x.name+memoHint(x)+' '+x.type+' '+x.n+'건').join('\n'):'('+min+'건 이상 겹친 상품이 없어요. 보고 기준을 낮춰보세요.)';
+  }
+  {const [f,t]=weekRange('0');$('aFrom').value=f;$('aTo').value=t}
+  document.querySelectorAll('#csAnaBox [data-w]').forEach(b=>b.onclick=()=>{const [f,t]=weekRange(b.dataset.w);$('aFrom').value=f;$('aTo').value=t;csAnalyze()});
+  $('aGo').onclick=csAnalyze;['aType','aBrand','aMin'].forEach(id=>$(id).addEventListener('change',()=>{if(!$('aWrap').hidden||$('aMsg').textContent)csAnalyze()}));
+  $('csAnaView').onclick=()=>{const b=$('csAnaBox');b.hidden=!b.hidden;$('csAnaView').classList.toggle('on',!b.hidden);if(!b.hidden)csAnalyze()};
+  $('aClose').onclick=()=>{$('csAnaBox').hidden=true;$('csAnaView').classList.remove('on')};
+  $('aCopy').onclick=async()=>{const t=$('aRep');try{await navigator.clipboard.writeText(t.value)}catch(e){t.select();document.execCommand('copy')}$('aCopyMsg').className='msg';$('aCopyMsg').textContent='복사했어요.'};
+  $('aXls').onclick=()=>{if(!anaGroups.length)return csAnalyze();const aoa=[['상품','상품코드','사고 유형','건수','수량','브랜드','주문번호 · 메모'],...anaGroups.map(x=>[x.name,x.code,x.type,x.n,x.q,[...x.brands].join(', '),x.notes.join(' · ')])];
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:40},{wch:13},{wch:12},{wch:6},{wch:6},{wch:12},{wch:60}];ws['!autofilter']={ref:'A1:G'+aoa.length};
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'CS 사고 분석');download(XLSX.write(wb,{type:'array',bookType:'xlsx'}),'CS사고분석_'+$('aFrom').value.replace(/-/g,'')+'-'+$('aTo').value.replace(/-/g,'')+'.xlsx')};
 
   // ---------- 지난 기록 찾기 (업로드 완료 포함) ----------
   async function pastSearch(){
