@@ -134,6 +134,26 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
 td.acts{white-space:nowrap}td.acts .photobtn{display:block;margin-top:6px;font-size:12px;padding:4px 8px;text-align:center}
 .replywrap{background:var(--accent-soft);border-radius:6px;padding:10px;margin-bottom:12px}.replyrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0}
 .cjcb{width:auto;margin:0 6px 0 0;vertical-align:middle}tr.skip td{opacity:.55}
+.seg.k4{grid-template-columns:repeat(4,1fr)}
+.seg button[aria-pressed="true"].c{background:#7A4FB4;color:#fff}
+.pill.c{background:#EFE7FA;color:#6A3FA4}
+@media (prefers-color-scheme:dark){.pill.c{background:#2E2440;color:#C3A6EE}.seg button[aria-pressed="true"].c{background:#9B74D4}}
+.csbox{border:1px solid var(--line);border-radius:8px;padding:4px 12px 12px;background:var(--soft)}
+.csbox .form{margin-top:8px}
+.csitems{width:100%;border-collapse:collapse;margin-top:6px}.csitems td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.csitems .qin{width:64px}.csitems .sitesel{width:auto}
+label.chk{flex-direction:row;align-items:center;gap:8px;font-weight:500}label.chk input{width:auto;margin:0}
+.csship{border-top:1px dashed var(--line);padding-top:8px;margin-top:0}
+.mepart{display:flex;gap:6px}.mepart input{flex:1;min-width:0}
+.csstat{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.csrep{margin:8px 0;display:flex;flex-direction:column;gap:6px}.csrep textarea{width:100%;font:inherit;font-size:13px;line-height:1.5;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg,#fff);color:inherit;box-sizing:border-box}
+.psearch{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.psearch .grow{flex:1;min-width:240px}
+tr.prow{cursor:pointer}tr.prow:hover td{background:var(--soft)}
+.csitems{min-width:0}
+.ptable{min-width:980px}.ptable td:nth-child(5){min-width:220px}.ptable td:nth-child(7){min-width:200px}.ptable td:nth-child(4){white-space:nowrap}
+.csitems td:first-child{white-space:normal;width:100%}
+tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
+.pill.urgent{background:var(--warn);color:#fff;margin-bottom:3px;display:inline-block}
 
 </style></head><body><div class="wrap">
   <header>
@@ -482,7 +502,7 @@ const SLACK = (() => {
   const esc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   return {
     set, ok, post, send,
-    newReq: r => send('logi', (r.method === 'bulk' ? ':rotating_light: *[대량 출고 요청]* ' : r.method === 'quick' ? ':motor_scooter: *[퀵 요청]* ' : ':package: *[출고 요청]* ') + esc(head(r)) + '\n' +
+    newReq: r => send('logi', (r.urgent ? ':rotating_light: *[급건]* ' : '') + (r.method === 'bulk' ? ':rotating_light: *[대량 출고 요청]* ' : r.method === 'quick' ? ':motor_scooter: *[퀵 요청]* ' : ':package: *[출고 요청]* ') + esc(head(r)) + '\n' +
       '요청: ' + esc(r.by) + ' · 받는 사람: ' + esc(who(r)) + (r.wish ? ' · ' + (r.method === 'quick' ? '도착 ' : '희망 ') + esc(r.wish) : '') + '\n상품: ' + esc(items(r)) + '\n`' + r.no + '` <' + ledUrl() + '|기록부에서 처리>'),
     batch: (title, list) => send('logi', ':package: *[출고 요청 ' + list.length + '건]* ' + esc(title) + ' (' + esc(list[0] ? head(list[0]) : '') + ')\n요청: ' + esc(list[0] ? list[0].by : '') + '\n' + list.slice(0, 8).map(r => '• `' + r.no + '` ' + esc(who(r)) + ' — ' + esc(items(r))).join('\n') + (list.length > 8 ? '\n외 ' + (list.length - 8) + '건' : '') + '\n<' + ledUrl() + '|기록부에서 처리>'),
     sent: (r, done, trk) => { const short = (r.items || []).filter(it => SHIP.shipQty(it) < it.qty);
