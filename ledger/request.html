@@ -527,7 +527,7 @@ function startReqApp(){
   let products=[], byCode=new Map(), match=null;
   function setProducts(j){
     const all=j.rows.map(r=>({code:r[0],barcode:r[1],name:r[2],option:r[3],alias:r[4],loc:r[5],abbr:String(r[7]||'').trim(),optgb:String(r[8]||''),link:String(r[9]||'').trim(),mgmt:String(r[10]||'')}));
-    products=all.filter(o=>(o.optgb===''||o.optgb==='3')&&!o.link&&o.mgmt!=='N');
+    products=all.filter(o=>(o.optgb===''||o.optgb==='3')&&!o.link&&o.mgmt!=='N'&&!['3pl','대신'].includes(o.abbr.toLowerCase()));  // 3PL·대신 상품은 자체 출고가 아니라 빼요
     products.forEach(o=>{o.key=norm([o.alias,o.name,o.option,o.code,o.loc].join(' '))});
     byCode=new Map(products.map(p=>[p.code,p])); match=shipMatcher(products,byCode);
   }
