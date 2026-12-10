@@ -159,6 +159,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .urgbtn{display:block;margin-top:2px}
 .csonly{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:6px 0}.csonly #csPick{flex:1;min-width:240px;line-height:1.6}
 #csOnlyL.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}
+#csShipView.on{border-color:#7A4FB4;color:#6A3FA4;background:#EFE7FA}
 
 </style></head><body><div class="wrap">
   <header>
@@ -349,10 +350,16 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
         <button class="btn ghost" id="dlRange" type="button">기간 기록 내보내기</button>
         <button class="btn ghost" id="csRep" type="button">이 날짜 CS 보고</button>
         <button class="btn ghost" id="csTrkDl" type="button" disabled title="CS 택배 재발송 건 중 송장이 나왔고 아직 안 받은 건 — 주문번호·송장번호 대량 등록용">CS 재발송 송장 파일</button>
+        <button class="btn ghost small" id="csTrkUrg" type="button" disabled title="급건으로 등록한 재발송 건 중 송장 나온 것만">급건만</button>
+        <button class="btn ghost" id="csShipView" type="button">CS 재발송 현황</button>
       </div>
       <div class="csrep" id="csRepBox" hidden>
         <textarea id="csRepText" rows="16" readonly aria-label="CS 보고 내용"></textarea>
         <div><button class="btn small" id="csRepCopy" type="button">복사</button> <button class="btn ghost small" id="csRepClose" type="button">닫기</button> <span class="msg" id="csRepMsg"></span></div>
+      </div>
+      <div class="csrep" id="csShipBox2" hidden>
+        <div class="uploads" style="margin:0"><b>CS 재발송 현황</b><select id="csShipF" style="width:auto" aria-label="보기"><option value="">전체</option><option value="wait">송장 대기</option><option value="trk">송장 나옴 (파일 안 받음)</option><option value="done">파일 받음</option></select><span class="sub" id="csShipSum"></span><button class="btn ghost small" id="csShipClose" type="button">닫기</button></div>
+        <div class="tablewrap"><table class="ptable"><thead><tr><th>접수일</th><th></th><th>브랜드</th><th>사고 유형</th><th>주문번호</th><th>상품</th><th>송장번호</th><th>송장 파일</th></tr></thead><tbody id="csShipBody"></tbody></table></div>
       </div>
       <div class="psearch">
         <label for="pq" class="grow">지난 기록 찾기 (업로드한 건 포함, 날짜 상관없이)
@@ -856,7 +863,7 @@ const SLACK = (() => {
     if(shp){const rid=SHIP.newId();rq={id:rid,no:SHIP.newNo(),at:now.getTime(),day:date,by:$('me').value.trim()||req,dept:'CS파트',method:'parcel',dest:'customer',purpose:'CS '+csType+' ('+brand+')',orderNo:'',
         name:csF('csName'),phone:csF('csPhone'),phone2:'',zip:csF('csZip'),addr:csF('csAddr'),msg:csF('csMsg'),wish:'',bulkRef:'',memo:[orderNo&&'주문 '+orderNo,memo].filter(Boolean).join(' · '),
         items:items.map(x=>({code:x.code,label:x.label,qty:x.qty,site:x.site,brand})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:ded?'재출고(사고처리)':'',nodeduct:!ded,csOrder:orderNo};
-      doc.shipReq=rid;doc.shipNo=rq.no;fan['requests/'+rid]=rq}
+      doc.shipReq=rid;doc.shipNo=rq.no;doc.urgent=rq.urgent;fan['requests/'+rid]=rq}
     else if(ded){items.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
     fan['days/'+date+'/'+id]=doc;
@@ -890,15 +897,28 @@ const SLACK = (() => {
   $('csRepCopy').onclick=async()=>{const t=$('csRepText');try{await navigator.clipboard.writeText(t.value)}catch(e){t.select();document.execCommand('copy')}$('csRepMsg').className='msg';$('csRepMsg').textContent='복사했어요. 단톡·Slack에 붙여넣으세요.'};
 
   // ---------- CS 재발송 송장 → 주문번호별 송장 대량 등록 파일 ----------
-  const trkTodo=()=>{const seen=new Set();return entries.concat(past).filter(r=>r.kind==='cs'&&r.shipTrk&&!r.trkDlAt&&!seen.has(r.id)&&seen.add(r.id)).sort((a,b)=>a.at-b.at)};
-  function trkBtn(){const n=trkTodo().length;$('csTrkDl').textContent='CS 재발송 송장 파일 ('+n+')';$('csTrkDl').disabled=!n}
-  $('csTrkDl').onclick=()=>{const rows=trkTodo();if(!rows.length)return;
+  const csShips=()=>{const seen=new Set();return entries.concat(past).filter(r=>r.kind==='cs'&&r.shipReq&&!seen.has(r.id)&&seen.add(r.id))};
+  const trkTodo=urg=>csShips().filter(r=>r.shipTrk&&!r.trkDlAt&&(!urg||r.urgent)).sort((a,b)=>a.at-b.at);
+  function trkBtn(){const n=trkTodo().length,u=trkTodo(true).length;$('csTrkDl').textContent='CS 재발송 송장 파일 ('+n+')';$('csTrkDl').disabled=!n;$('csTrkUrg').textContent='급건만 ('+u+')';$('csTrkUrg').disabled=!u;if(!$('csShipBox2').hidden)renderCsShips()}
+  function trkFile(urg){const rows=trkTodo(urg);if(!rows.length)return;
     const aoa=[['주문번호','택배사','송장번호','브랜드','사고 유형','상품','접수일','입력자'],...rows.sort((a,b)=>BRANDS.indexOf(a.brand)-BRANDS.indexOf(b.brand)||a.at-b.at).map(r=>[r.orderNo||'','CJ대한통운',r.shipTrk,r.brand||'',r.csType,csSum(r),r.date,r.by||''])];
     const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:22},{wch:12},{wch:18},{wch:9},{wch:12},{wch:44},{wch:11},{wch:12}];
-    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'송장등록');const fname='CS재발송_송장등록_'+today().replace(/-/g,'')+'_'+rows.length+'건.xlsx';
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'송장등록');const fname='CS재발송_송장등록_'+(urg?'급건_':'')+today().replace(/-/g,'')+'_'+rows.length+'건.xlsx';
     download(XLSX.write(wb,{type:'array',bookType:'xlsx'}),fname);
     const at=Date.now(),fan={};rows.forEach(r=>{fan['days/'+r.date+'/'+r.id+'/trkDlAt']=at});update(ref(fdb,ROOT),fan).catch(()=>{});
-    const noOrd=rows.filter(r=>!r.orderNo).length;const m=$('logMsg');m.className='msg'+(noOrd?' err':'');m.textContent=fname+' 파일을 받았어요.'+(noOrd?' 주문번호가 없는 '+noOrd+'건은 파일에서 직접 채워주세요.':'')};
+    const noOrd=rows.filter(r=>!r.orderNo).length;const m=$('logMsg');m.className='msg'+(noOrd?' err':'');m.textContent=fname+' 파일을 받았어요.'+(noOrd?' 주문번호가 없는 '+noOrd+'건은 파일에서 직접 채워주세요.':'')}
+  $('csTrkDl').onclick=()=>trkFile(false);$('csTrkUrg').onclick=()=>trkFile(true);
+  // CS 재발송 현황: 최근 60일 재발송 건 — 송장 대기 / 송장 나옴 / 파일 받음
+  function renderCsShips(){const f=$('csShipF').value;const all=csShips().sort((a,b)=>b.at-a.at);
+    const st=r=>!r.shipTrk?'wait':r.trkDlAt?'done':'trk';const cnt={wait:0,trk:0,done:0};all.forEach(r=>cnt[st(r)]++);
+    $('csShipSum').textContent='송장 대기 '+cnt.wait+' · 송장 나옴(파일 안 받음) '+cnt.trk+' · 파일 받음 '+cnt.done+' (최근 60일)';
+    const rows=all.filter(r=>!f||st(r)===f);const tb=$('csShipBody');tb.replaceChildren();
+    if(!rows.length){tb.appendChild(el('tr',{},[el('td',{colspan:'8',class:'empty',text:'해당하는 재발송 건이 없어요.'})]));return}
+    rows.forEach(r=>{const s=st(r);tb.appendChild(el('tr',{class:'pastrow'},[el('td',{class:'code',text:md(r.date)}),el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null]),el('td',{text:r.brand||''}),el('td',{text:r.csType}),el('td',{text:r.orderNo||'—'}),el('td',{text:csSum(r)}),
+      el('td',{},[el('span',{class:'pill '+(s==='wait'?'wait':s==='trk'?'i':'done'),text:s==='wait'?'송장 대기':r.shipTrk}),el('div',{class:'code',text:r.shipNo||''})]),el('td',{text:s==='done'?'받음 '+md(ymd(new Date(r.trkDlAt))):''})]));
+      tb.lastChild.onclick=()=>{$('day').value=r.date;$('fStat').value='';$('fText').value='';$('fKind').value='cs';listenDay()}})}
+  $('csShipView').onclick=()=>{const b=$('csShipBox2');b.hidden=!b.hidden;$('csShipView').classList.toggle('on',!b.hidden);if(!b.hidden)renderCsShips()};
+  $('csShipF').onchange=renderCsShips;$('csShipClose').onclick=()=>{$('csShipBox2').hidden=true;$('csShipView').classList.remove('on')};
 
   // ---------- 지난 기록 찾기 (업로드 완료 포함) ----------
   async function pastSearch(){
@@ -1255,7 +1275,7 @@ const SLACK = (() => {
         const progBox=el('div',{});if(r.method==='parcel'&&unitsOf(r).length>1||r.prog)unitsOf(r).forEach(u=>{const p=prog(r,u);progBox.appendChild(el('div',{class:'code',text:u+' '+(p==='sent'?'발송 '+trkOf(r,u):p==='file'?'송장 출력 중':'대기')}))});
         const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
         const tog=el('button',{type:'button',class:'row-del',text:openId===r.id?'닫기':locked?'보기':'처리'});
-        const urg=!locked&&r.method==='parcel'?el('button',{type:'button',class:'row-del urgbtn',text:r.urgent?'급건 해제':'급건으로'}):null;if(urg)urg.onclick=()=>update(ref(fdb,ROOT+'/requests/'+r.id),{urgent:!r.urgent}).catch(()=>sMsg('저장하지 못했어요.',true));tog.onclick=()=>{openId=openId===r.id?'':r.id;renderShip()};
+        const urg=!locked&&r.method==='parcel'?el('button',{type:'button',class:'row-del urgbtn',text:r.urgent?'급건 해제':'급건으로'}):null;if(urg)urg.onclick=()=>{const fan={['requests/'+r.id+'/urgent']:!r.urgent};if(r.cs&&r.cs.id)fan['days/'+r.cs.date+'/'+r.cs.id+'/urgent']=!r.urgent;update(ref(fdb,ROOT),fan).catch(()=>sMsg('저장하지 못했어요.',true))};tog.onclick=()=>{openId=openId===r.id?'':r.id;renderShip()};
         // 검수 사진: 처리 단계와 상관없이 (발송 완료 뒤에도) 바로 올릴 수 있게
         const rp=el('input',{type:'file',accept:'image/*,.heic,.heif',multiple:'',hidden:'',id:'rp_'+r.id});rp.onchange=()=>{const fs=[...rp.files];rp.value='';uploadPhotos(r,fs)};
         const rpl=r.status!=='cancel'?el('label',{class:'btn ghost small photobtn',for:'rp_'+r.id,text:r.photoCount?'사진 추가 ('+r.photoCount+')':'검수 사진'}):null;
