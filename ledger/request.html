@@ -132,6 +132,8 @@ input.miss,select.miss{border-color:var(--warn);background:color-mix(in srgb,var
 .loginrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loginbox{max-width:420px;margin:30px auto;display:flex;flex-direction:column;gap:10px}.otheracct summary{cursor:pointer;color:var(--muted);font-size:12px}
 .itemsites .irow{display:flex;gap:6px;align-items:center;margin-bottom:3px}.sitesel{width:auto;font-size:12px;padding:3px 6px;flex:0 0 auto}
 td.acts{white-space:nowrap}td.acts .photobtn{display:block;margin-top:6px;font-size:12px;padding:4px 8px;text-align:center}
+.replywrap{background:var(--accent-soft);border-radius:6px;padding:10px;margin-bottom:12px}.replyrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.cjcb{width:auto;margin:0 6px 0 0;vertical-align:middle}tr.skip td{opacity:.55}
 
 </style></head><body><div class="wrap">
   <header>
@@ -227,8 +229,8 @@ td.acts{white-space:nowrap}td.acts .photobtn{display:block;margin-top:6px;font-s
       <label for="fStat">상태<select id="fStat"><option value="">전체</option><option value="open">처리 중</option><option value="sent">발송 완료</option><option value="cancel">취소</option></select></label>
       <label class="grow" for="fText">찾기<input id="fText" type="search" placeholder="요청번호, 받는 사람, 상품, 송장번호"></label>
     </div>
+    <div class="replywrap" id="replyWrap" hidden><div class="sect" style="border:0;padding:0;margin:0 0 6px">엑셀로 요청한 묶음 · 송장번호 채운 양식 받기</div><div id="replyBox"></div></div>
     <div class="tablewrap"><table><thead><tr><th>요청일</th><th>요청번호</th><th>방식</th><th>목적</th><th>요청자</th><th>받는 사람</th><th>상품 (요청 → 출고)</th><th>상태</th><th>송장 · 발송 정보</th><th></th></tr></thead><tbody id="lBody"><tr><td colspan="10" class="empty">불러오는 중</td></tr></tbody></table></div>
-    <div class="uploads" style="margin-top:10px" id="replyBox"></div>
     <div class="msg" id="lMsg"></div>
   </section>
   </div>
@@ -314,25 +316,25 @@ const SHIP = (() => {
       if (ix('받는분성명') >= 0 && ix('품목명') >= 0) {
         const c = { brand: ix('브랜드'), item: ix('품목명'), qty: ix('내품수량'), name: ix('받는분성명'), phone: ix('받는분전화번호'), addr: H.findIndex(h => h.startsWith('받는분주소')) };
         const map = new Map();
-        for (const r of aoa.slice(hi + 1)) {
+        for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
           const item = v(r, c.item), name = v(r, c.name); if (!item || !name) continue;
           const phone = v(r, c.phone), addr = v(r, c.addr), key = name + '|' + phone + '|' + addr;
           if (!map.has(key)) map.set(key, { src: 'gb:' + hash(key), extNo: '', orderer: '', name, phone, phone2: '', zip: '', addr, msg: '', items: [] });
-          map.get(key).items.push({ ext: item, extName: item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { brand: v(r, c.brand), item } });
+          map.get(key).items.push({ ext: item, extName: item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { brand: v(r, c.brand), item, row: ri, cells: r.map(x => String(x ?? '')) } });
         }
-        return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', ships: [...map.values()] };
+        return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
       if (ix('DB번호') >= 0 && ix('수령인') >= 0) {
         const c = { db: ix('DB번호'), pname: ix('상품명'), model: ix('모델명'), opt: ix('옵션'), abbr: ix('상품약어'), ocode: ix('옵션코드'), name: ix('수령인'), p1: ix('연락처1'), p2: ix('연락처2'), zip: ix('우편번호'), addr: ix('주소'), qty: ix('수량'), msg: ix('배송메세지'), orderer: ix('주문자') };
         const map = new Map();
-        for (const r of aoa.slice(hi + 1)) {
+        for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
           const name = v(r, c.name), db = v(r, c.db); if (!name || !(v(r, c.model) || v(r, c.pname))) continue;
           const key = db || (name + '|' + v(r, c.p1) + '|' + v(r, c.addr));
           if (!map.has(key)) map.set(key, { src: 'km:' + (db || hash(key)), extNo: db, orderer: v(r, c.orderer), name, phone: v(r, c.p1), phone2: v(r, c.p2), zip: v(r, c.zip), addr: v(r, c.addr), msg: v(r, c.msg), items: [] });
           const model = v(r, c.model), opt = v(r, c.opt);
-          map.get(key).items.push({ ext: model + (opt ? ' ' + opt : ''), extName: v(r, c.pname) || model, qty: parseInt(v(r, c.qty), 10) || 1, raw: { pname: v(r, c.pname), model, opt, abbr: v(r, c.abbr), ocode: v(r, c.ocode) } });
+          map.get(key).items.push({ ext: model + (opt ? ' ' + opt : ''), extName: v(r, c.pname) || model, qty: parseInt(v(r, c.qty), 10) || 1, raw: { pname: v(r, c.pname), model, opt, abbr: v(r, c.abbr), ocode: v(r, c.ocode), row: ri, cells: r.map(x => String(x ?? '')) } });
         }
-        return { fmt: 'kmall', label: '케리프 폐쇄몰 양식', dest: 'customer', purpose: '케리프 폐쇄몰', ships: [...map.values()] };
+        return { fmt: 'kmall', label: '케리프 폐쇄몰 양식', dest: 'customer', purpose: '케리프 폐쇄몰', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
     }
     return null;
@@ -361,10 +363,26 @@ const SHIP = (() => {
     return out;
   }
   // ---- 송장번호를 채운 원본 양식 (MD파트 회신용) ----
-  function replyAoa(fmt, reqs) {
+  function replyAoa(fmt, reqs, head) {
+    const its = []; for (const r of reqs) for (const it of r.items || []) its.push({ r, it });
+    if (head && head.length && its.length && its.every(x => x.it.raw && Array.isArray(x.it.raw.cells))) {
+      const H = head.map(h => clean(h)); const tCol = H.findIndex(h => /운송장번호|송장번호/.test(h)); const cCol = H.indexOf('택배사');
+      const qCol = H.findIndex(h => h === '내품수량' || h === '수량');
+      const partialAny = its.some(x => shipQty(x.it) < x.it.qty);
+      const out = [head.slice().concat(tCol < 0 ? ['송장번호'] : [], partialAny ? ['실제 출고 수량'] : [])];
+      its.sort((a, b) => (a.it.raw.row || 0) - (b.it.raw.row || 0)).forEach(({ r, it }) => {
+        const row = head.map((_, i) => it.raw.cells[i] ?? '');
+        const tk = it.trk || r.tracking || '';
+        if (tCol >= 0) row[tCol] = tk; else row.push(tk);
+        if (cCol >= 0 && tk) row[cCol] = row[cCol] || '대한통운';
+        if (partialAny) row.push(shipQty(it) < it.qty ? shipQty(it) + ' (요청 ' + it.qty + ')' : String(shipQty(it)));
+        if (r.status === 'cancel') row[tCol >= 0 ? tCol : row.length - 1] = '취소';
+        out.push(row); });
+      return out;
+    }
     if (fmt === 'groupbuy') {
       const rows = [['브랜드', '품목명', '내품수량', '받는분성명', '받는분전화번호', '받는분주소(복붙해도됨)', 'CJ대한통운 송장번호 :']];
-      for (const r of reqs) for (const it of r.items) rows.push([(it.raw && it.raw.brand) || '', (it.raw && it.raw.item) || it.label, shipQty(it), r.name || '', r.phone || '', r.addr || '', r.tracking || '']);
+      for (const r of reqs) for (const it of r.items) rows.push([(it.raw && it.raw.brand) || '', (it.raw && it.raw.item) || it.label, shipQty(it), r.name || '', r.phone || '', r.addr || '', it.trk || r.tracking || '']);
       return rows;
     }
     if (fmt === 'kmall') {
@@ -377,7 +395,9 @@ const SHIP = (() => {
     return rows;
   }
   function downloadAoa(aoa, sheet, fname, cols) {
-    const ws = XLSX.utils.aoa_to_sheet(aoa); if (cols) ws['!cols'] = cols.map(w => ({ wch: w }));
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    if (!cols) cols = (aoa[0] || []).map((_, i) => Math.min(60, Math.max(8, ...aoa.map(r => { const s = String(r[i] ?? ''); return [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 2 : 1), 0) + 2; }))));
+    ws['!cols'] = cols.map(w => ({ wch: w }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, sheet);
     const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
     const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -603,7 +623,7 @@ function startReqApp(){
     if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 케리프 폐쇄몰 양식, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
     r.ships.forEach(s=>{s.include=true;s.items.forEach(it=>{const m=match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
     await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
-    X=r;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';fillDest($('xDest'),r.dest);fillPurpose($('xPurpose'),r.dest,r.purpose);
+    X=r;X.file=f.name;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';fillDest($('xDest'),r.dest);fillPurpose($('xPurpose'),r.dest,r.purpose);
     msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.');$('xBox').hidden=false;renderX()};
   function prodSelect(it){
     const sel=el('select',{'aria-label':'사방넷 상품'});
@@ -632,7 +652,7 @@ function startReqApp(){
     $('xGo').textContent=ready+u+' 요청 보내기';$('xGo').disabled=!ready||need>0||!dept()||!who.value.trim();if(!dept()||!who.value.trim())$('xSum').textContent+=' · 맨 위 요청 부서와 이름을 먼저 채워주세요.'}
   $('xCancel').onclick=()=>{X=null;$('xBox').hidden=true;$('xMsg').textContent=''};
   $('xGo').onclick=async()=>{if(!X)return;const go=X.ships.filter(s=>s.include&&!s.dup);if(!go.length)return;$('xGo').disabled=true;
-    const fan={},batch={id:'b'+Date.now(),title:$('xTitle').value.trim()||X.label,fmt:X.fmt};let n=0;
+    const fan={},batch={id:'b'+Date.now(),title:$('xTitle').value.trim()||X.label,fmt:X.fmt,file:X.file||'',head:X.head||null};let n=0;
     for(const s of go){const id=SHIP.newId()+(n++);const now=Date.now();
       fan['requests/'+id]={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method:$('xMethod').value,dest:$('xDest').value,purpose:$('xPurpose').value,orderNo:'',extNo:s.extNo||'',orderer:s.orderer||'',name:s.name,phone:s.phone||'',phone2:s.phone2||'',zip:s.zip||'',addr:s.addr||'',msg:s.msg||'',wish:s.wish||'',bulkRef:s.bulkRef||'',memo:'',batch,
         items:s.items.map(it=>{const p=byCode.get(it.code);return {code:it.code,label:label(p),qty:it.qty,raw:it.raw||null}}),wh:'',status:'req',src:s.src};
@@ -675,10 +695,14 @@ function startReqApp(){
     // 묶음 회신 파일
     const rb=$('replyBox');rb.replaceChildren();const batches=new Map();
     reqs.filter(r=>r.batch&&r.at>=since&&(!mine||r.dept===d)).forEach(r=>{if(!batches.has(r.batch.id))batches.set(r.batch.id,{b:r.batch,list:[]});batches.get(r.batch.id).list.push(r)});
-    for(const {b,list} of batches.values()){const sent=list.filter(r=>r.tracking).length;if(!sent)continue;
-      const btn=el('button',{type:'button',class:'btn ghost small',text:'송장번호 채운 양식 받기 · '+b.title+' ('+sent+'/'+list.length+')'});
-      btn.onclick=()=>{const live=list.filter(r=>r.status!=='cancel');if(live.some(r=>r.purgedAt)){$('lMsg').className='msg err';$('lMsg').textContent='보관 기간이 지나 연락처·주소가 지워진 건이 있어 일부 칸이 비어 있어요.'}
-        SHIP.downloadAoa(SHIP.replyAoa(b.fmt,live),'Sheet1',b.title+'_송장번호.xlsx')};rb.appendChild(btn)}
+    const outName=b=>{const n=(b.file||b.title||'출고요청').replace(/\.[^.]+$/,'');return (/송장번호\s*필요/.test(n)?n.replace(/송장번호\s*필요/,'송장번호'):n+'_송장번호')+'.xlsx'};
+    for(const {b,list} of batches.values()){const live=list.filter(r=>r.status!=='cancel');const sent=live.filter(r=>r.status==='sent').length,part=live.filter(r=>r.tracking&&r.status!=='sent').length;
+      const row=el('div',{class:'replyrow'});
+      const btn=el('button',{type:'button',class:'btn small'+(sent===live.length&&live.length?'':' ghost'),text:'송장번호 채운 양식 받기'});btn.disabled=!(sent||part);
+      btn.onclick=()=>{if(live.some(r=>r.purgedAt)){$('lMsg').className='msg err';$('lMsg').textContent='보관 기간이 지나 연락처·주소가 지워진 건이 있어 일부 칸이 비어 있어요.'}
+        SHIP.downloadAoa(SHIP.replyAoa(b.fmt,list,b.head),'Sheet1',outName(b))};
+      row.append(btn,el('span',{},[el('b',{text:b.title}),el('span',{class:'sub',text:'  발송 완료 '+sent+' / '+live.length+(part?' · 일부 발송 '+part:'')+(sent<live.length?' · 남은 건은 송장번호 칸이 비어 있어요':' · 전부 채워졌어요')})]));rb.appendChild(row)}
+    $('replyWrap').hidden=!rb.children.length;
   }
   // 검수 사진 보기
   async function showPhotos(r){const dlg=$('photoDlg');const box=$('photoBox');box.replaceChildren(el('div',{class:'sub',text:'불러오는 중'}));$('photoTitle').textContent=r.no+' 검수 사진';dlg.showModal();
