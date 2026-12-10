@@ -260,6 +260,23 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     <div class="sub" style="margin-top:6px"><span id="shipWho"></span> <button type="button" class="row-del" id="shipOut" hidden>로그아웃</button></div>
   </section>
 
+  <section class="card oos" id="oosCard" hidden aria-labelledby="oosH">
+    <div class="wonhead"><h2 id="oosH">미출고(품절) 송장</h2><span class="sub" id="oosCnt"></span></div>
+    <div class="uploads">
+      <label class="btn" for="oosFile">창고 미출고 엑셀 올리기</label><input id="oosFile" type="file" accept=".xlsx,.xls" multiple hidden>
+      <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">파일 이름으로 자동</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
+      <span class="sub">2·3창고 담당자가 보내준 미출고 엑셀을 그대로 올리면 쌓여요(같은 송장은 한 번만). 1창고 품절은 CS 사고 처리에서 '품절' + 원래 송장번호로 넣으면 여기 같이 들어와요.</span>
+    </div>
+    <div class="scoperow">
+      <div class="seg k3 scope" id="oosTab" role="group" aria-label="상태"><button type="button" data-t="wait" aria-pressed="true">미출고</button><button type="button" data-t="done" aria-pressed="false">처리됨</button><button type="button" data-t="all" aria-pressed="false">전체</button></div>
+      <div class="seg scope" id="oosWhF" role="group" aria-label="창고" style="grid-template-columns:repeat(4,auto)"><button type="button" data-w="" aria-pressed="true">전체 창고</button><button type="button" data-w="1창고" aria-pressed="false">1창고</button><button type="button" data-w="2창고" aria-pressed="false">2창고</button><button type="button" data-w="3창고" aria-pressed="false">3창고</button></div>
+      <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
+      <button class="btn ghost small" id="oosXls" type="button">지금 보이는 목록 엑셀로</button>
+    </div>
+    <div class="tablewrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th></th></tr></thead><tbody id="oosBody"></tbody></table></div>
+    <div class="msg" id="oosMsg"></div>
+  </section>
+
   <div class="grid">
     <section class="card" aria-labelledby="addH">
       <div class="addhead"><h2 id="addH">기록 추가</h2>
@@ -1041,13 +1058,15 @@ const SLACK = (() => {
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'in',wh:stockOf(x.site),to:'',reason:'주문 취소 입고',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
     else if(ded){out.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
+    if(csType==='품절'&&trk.replace(/\D/g,'').length>=10&&authUser){const oid=oosId(trk);const it0=items[0]||{};
+      fan['oos/'+oid]={id:oid,trk:trk.replace(/\D/g,''),wh:it0.site||siteFor(byCode.get(it0.code))||'1창고',day:date,at:now.getTime(),by,src:'cs:'+id,status:'wait',item:items.map(x=>x.label).join(', '),orderNo,platform:'',name:'',phone:''};doc.oos=oid}
     fan['days/'+date+'/'+id]=doc;
     const am=$('addMsg');
     try{await update(ref(fdb,ROOT),fan);
       if(rq)try{SLACK.newReq(rq)}catch(e){}
       LS.set('ledger-req',req);LS.set('ledger-me',$('me').value.trim());LS.set('ledger-mepart',$('mePart').value);
       am.className='msg';am.dataset.keep='1';setTimeout(()=>{delete am.dataset.keep},6000);
-      am.textContent='CS 기록을 추가했어요: '+csType+(csIn()?' · 취소 입고 '+items.length+'건이 입고 파일에 담겨요':'')+(ded&&!shp?' · 재고 차감 '+out.length+'건이 출고 파일에 담겨요':'')+(rq?' · '+(rq.urgent?'급건 ':'')+'택배 재발송 요청 '+rq.no+' (창고에서 송장 출력'+(ded?', 재고 차감은 송장 나온 뒤':'')+')':'');
+      am.textContent='CS 기록을 추가했어요: '+csType+(doc.oos?' · 미출고 송장 목록에 들어갔어요':'')+(csIn()?' · 취소 입고 '+items.length+'건이 입고 파일에 담겨요':'')+(ded&&!shp?' · 재고 차감 '+out.length+'건이 출고 파일에 담겨요':'')+(rq?' · '+(rq.urgent?'급건 ':'')+'택배 재발송 요청 '+rq.no+' (창고에서 송장 출력'+(ded?', 재고 차감은 송장 나온 뒤':'')+')':'');
       csReset();
       if($('day').value!==date){$('day').value=date;listenDay()}}
     catch(e){am.className='msg err';am.textContent=shp&&!authUser?'로그인이 풀렸어요. 맨 위에서 다시 로그인해주세요.':'저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.'}
@@ -1663,10 +1682,64 @@ const SLACK = (() => {
     $('slkTest').onclick=async()=>{const m=$('slkMsg');const a=$('slkLogi').value.trim(),b=$('slkHq').value.trim();if(!a&&!b){m.className='msg err';m.textContent='웹훅 주소를 먼저 넣어주세요.';return}
       await SLACK.post(a,':wave: 출고 요청 알림 시험이에요 (물류 채널).');if(b&&b!==a)await SLACK.post(b,':wave: 출고 요청 알림 시험이에요 (본사 채널).');m.className='msg';m.textContent='시험 메시지를 보냈어요. Slack 채널에 왔는지 확인하세요.'};
   }
+  // ================= 미출고(품절) 송장: 2·3창고 엑셀 누적 + 1창고는 CS 품절 사고에서 =================
+  // 받는 분 이름·전화가 있어 로그인해야 보이는 ledger/oos 에 저장 (처리 30일 뒤 이름·전화 지움)
+  let oosAll=[], oosTab='wait', oosWhSel='';
+  const oosId=t=>'o'+String(t).replace(/\D/g,'');
+  const oosWhOf=name=>/3\s*창고/.test(name)?'3창고':/블루|2\s*창고/.test(name)?'2창고':/1\s*창고/.test(name)?'1창고':'';
+  function startOos(){
+    $('oosCard').hidden=false;
+    onValue(ref(fdb,ROOT+'/oos'),sn=>{const v=sn.val()||{};oosAll=Object.values(v).filter(x=>x&&x.trk);oosPurge();renderOos()},()=>{$('oosMsg').className='msg err';$('oosMsg').textContent='미출고 목록을 불러오지 못했어요. (Firebase 규칙에 ledger/oos 가 들어갔는지 확인)'});
+  }
+  let oosPurging=false;
+  function oosPurge(){if(oosPurging)return;const lim=Date.now()-30*864e5,fan={};oosAll.forEach(x=>{if(x.status!=='wait'&&x.doneAt<lim&&(x.name||x.phone)){fan['oos/'+x.id+'/name']=null;fan['oos/'+x.id+'/phone']=null}});if(Object.keys(fan).length){oosPurging=true;update(ref(fdb,ROOT),fan).catch(()=>{}).finally(()=>{oosPurging=false})}}
+  const oosMsg=(t,err)=>{const m=$('oosMsg');m.className='msg'+(err?' err':'');m.textContent=t};
+  const oosShown=()=>{const q=norm($('oosQ').value);return oosAll.filter(x=>(oosTab==='all'||(oosTab==='wait'?x.status==='wait':x.status!=='wait'))&&(!oosWhSel||x.wh===oosWhSel)&&(!q||norm([x.trk,x.name,x.item,x.platform,x.orderNo].join(' ')).includes(q))).sort((a,b)=>b.at-a.at)};
+  function renderOos(){
+    const w=oosAll.filter(x=>x.status==='wait');const c={};w.forEach(x=>{c[x.wh||'창고 미정']=(c[x.wh||'창고 미정']||0)+1});
+    $('oosCnt').textContent=w.length?'미출고 '+w.length+'건 ('+Object.keys(c).sort().map(k=>k+' '+c[k]).join(' · ')+')':'미출고 없음';
+    document.querySelectorAll('#oosTab button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===oosTab));
+    document.querySelectorAll('#oosWhF button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===oosWhSel);const n=w.filter(x=>!b.dataset.w||x.wh===b.dataset.w).length;b.textContent=(b.dataset.w||'전체 창고')+(n?' ('+n+')':'')});
+    const rows=oosShown();const tb=$('oosBody');tb.replaceChildren();
+    if(!rows.length){tb.appendChild(el('tr',{},[el('td',{colspan:'8',class:'empty',text:oosTab==='wait'?'미출고 송장이 없어요.':'해당하는 송장이 없어요.'})]));return}
+    rows.slice(0,500).forEach(x=>{const acts=el('td',{class:'acts'});
+      if(x.status==='wait'){const b1=el('button',{type:'button',class:'row-del',text:'출고됨'}),b2=el('button',{type:'button',class:'row-del',text:'취소됨'});
+        b1.onclick=()=>oosSet(x,'shipped');b2.onclick=()=>oosSet(x,'cancel');acts.append(b1,b2)}
+      else{const u=el('button',{type:'button',class:'row-del',text:'되돌리기'});u.onclick=()=>oosSet(x,'wait');acts.append(u)}
+      const st=x.status==='wait'?el('span',{class:'pill wait',text:'미출고'}):el('span',{class:'pill '+(x.status==='shipped'?'i':'done'),text:(x.status==='shipped'?'출고됨':'취소됨')+(x.doneAt?' '+md(ymd(new Date(x.doneAt))):'')});
+      tb.appendChild(el('tr',{},[el('td',{class:'code',text:md(x.day)}),el('td',{text:x.wh||'—'}),el('td',{text:x.item||''}),el('td',{class:'code',text:x.trk}),el('td',{text:x.platform||(x.src&&x.src.startsWith('cs:')?'CS 품절 등록':'')}),
+        el('td',{},[el('div',{text:x.name||(x.status!=='wait'?'(지움)':'')}),x.phone?el('div',{class:'code',text:x.phone}):null]),el('td',{},[st]),acts]))});
+  }
+  async function oosSet(x,st){const fan={['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
+    try{await update(ref(fdb,ROOT),fan)}catch(e){oosMsg('저장하지 못했어요.',true)}}
+  // 미출고 엑셀: 머리줄에 '송장번호'와 '품명'(또는 상품)이 있는 시트
+  function parseOos(aoa){for(let hi=0;hi<Math.min(aoa.length,10);hi++){const H=aoa[hi].map(h=>String(h||'').replace(/\s/g,''));const ix=f=>H.findIndex(f);
+      const ct=ix(h=>/송장/.test(h)),ci=ix(h=>/품명|상품/.test(h));if(ct<0||ci<0)continue;
+      const cn=ix(h=>/이름|받는분|수취인|성명/.test(h)),cp=ix(h=>/전화|연락처|휴대폰/.test(h)),cf=ix(h=>/플랫폼|쇼핑몰|판매처/.test(h)),co=ix(h=>/주문번호/.test(h));
+      const v=(r,i)=>i>=0?String(r[i]??'').trim():'';const out=[];
+      for(let ri=hi+1;ri<aoa.length;ri++){const r=aoa[ri];const t=v(r,ct).replace(/\D/g,'');if(t.length<10)continue;out.push({trk:t,item:v(r,ci),name:v(r,cn),phone:v(r,cp),platform:v(r,cf),orderNo:v(r,co)})}
+      return out}return null}
+  $('oosFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';const notes=[];let err=false;
+    for(const f of files){const wh=$('oosWh').value||oosWhOf(f.name);
+      if(!wh){notes.push(f.name+': 창고를 알 수 없어요. 위에서 창고를 골라 다시 올려주세요.');err=true;continue}
+      let rows;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];let mr=0,mc=0;for(const k in ws){if(k[0]==='!')continue;const cc=XLSX.utils.decode_cell(k);if(cc.r>mr)mr=cc.r;if(cc.c>mc)mc=cc.c}ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:mr,c:mc}});
+        rows=parseOos(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}).map(r=>r.map(c=>typeof c==='number'&&c>1e9?String(Math.round(c)):c)))}catch(x){rows=null}  // 송장번호가 숫자 칸이라 원래 값으로 읽어요
+      if(!rows){notes.push(f.name+': 송장번호·품명 칸을 찾지 못했어요.');err=true;continue}
+      const have=new Set(oosAll.map(x=>x.id));const fan={},at=Date.now(),day=today();let n=0,dup=0;
+      rows.forEach((r,i)=>{const id=oosId(r.trk);if(have.has(id)||fan['oos/'+id]){dup++;return}fan['oos/'+id]=Object.assign({id,wh,day,at:at+i,by:byName(),src:'file:'+f.name,status:'wait'},r);n++});
+      try{if(n)await update(ref(fdb,ROOT),fan);notes.push(f.name+' → '+wh+' '+n+'건 추가'+(dup?' (이미 있는 '+dup+'건 제외)':''))}catch(x){notes.push(f.name+': 저장하지 못했어요.');err=true}}
+    oosMsg(notes.join(' / '),err)};
+  document.querySelectorAll('#oosTab button').forEach(b=>b.onclick=()=>{oosTab=b.dataset.t;renderOos()});
+  document.querySelectorAll('#oosWhF button').forEach(b=>b.onclick=()=>{oosWhSel=b.dataset.w;renderOos()});
+  $('oosQ').addEventListener('input',renderOos);
+  $('oosXls').onclick=()=>{const rows=oosShown();if(!rows.length)return oosMsg('받을 송장이 없어요.',true);
+    const aoa=[['등록일','창고','품명','송장번호','플랫폼','받는 분','전화번호','상태','처리일']].concat(rows.map(x=>[x.day,x.wh,x.item,x.trk,x.platform||'',x.name||'',x.phone||'',x.status==='wait'?'미출고':x.status==='shipped'?'출고됨':'취소됨',x.doneAt?ymd(new Date(x.doneAt)):'']));
+    SHIP.downloadAoa(aoa,'미출고',`미출고송장_${oosWhSel||'전체'}_${today().replace(/-/g,'')}_${rows.length}건.xlsx`,[11,7,40,15,12,10,15,8,11]);oosMsg(rows.length+'건을 엑셀로 받았어요.')};
+
   // 로그인해야 출고 요청(받는 사람 개인정보)이 보여요
   {let started=false;
    onAuthStateChanged(auth,u=>{authUser=u;$('shipLogin').hidden=!!u;$('shipMain').hidden=!u;$('shipWho').textContent=u?(u.email===SHIP.LOGI_EMAIL?'물류 계정':u.email===SHIP.HQ_EMAIL?'본사 계정':u.email)+'으로 로그인됨':'';$('shipOut').hidden=!u;
-     if(u&&!started){started=true;startShip()}if(kind==='cs')updateAdd()});
+     if(u&&!started){started=true;startShip();startOos()}if(kind==='cs')updateAdd()});
    const go=async()=>{const m=$('shipLMsg');m.className='msg';m.textContent='로그인 중';const ac=$('shipAcct').value;LS.set('ledger-acct',ac);const em=ac==='hq'?SHIP.HQ_EMAIL:ac==='other'?$('shipEmail').value.trim():SHIP.LOGI_EMAIL;if(!em){m.className='msg err';m.textContent='이메일을 넣어주세요.';return}
      try{await signInWithEmailAndPassword(auth,em,$('shipPw').value);$('shipPw').value='';m.textContent=''}catch(e){m.className='msg err';m.textContent=/too-many/.test(e.code||'')?'여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해주세요.':'비밀번호가 맞지 않아요.'}};
    $('shipAcct').value=LS.get('ledger-acct','logi')||'logi';$('shipEmail').hidden=$('shipAcct').value!=='other';$('shipAcct').onchange=()=>{$('shipEmail').hidden=$('shipAcct').value!=='other'};
