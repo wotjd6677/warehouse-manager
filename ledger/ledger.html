@@ -178,6 +178,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .cspickr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px}.cspickr .pkin{flex:1 1 220px;flex-direction:row;align-items:center;gap:6px;font-size:13px}.cspickr .pkin input{flex:1}
 .pkchip{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:3px 10px;cursor:pointer}.pkchip.on{border-color:#7A4FB4;background:#EFE7FA;color:#6A3FA4;font-weight:600}
 .csstock.in{color:var(--in);font-weight:500}
+.scoperow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.seg.scope{width:auto;display:inline-grid;grid-template-columns:repeat(3,auto)}.seg.scope button{padding:6px 14px}.seg.scope button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 
 </style></head><body><div class="wrap">
   <header>
@@ -215,6 +216,9 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <span class="msg" id="shipLMsg"></span>
     </div>
     <div id="shipMain" hidden>
+    <div class="scoperow"><span class="sub"><b>받을 범위</b></span>
+      <div class="seg k3 scope" id="cjScope" role="group" aria-label="받을 범위"><button type="button" data-s="all" aria-pressed="true">전체</button><button type="button" data-s="urg" aria-pressed="false">급건만</button><button type="button" data-s="cs" aria-pressed="false">CS 재발송만</button></div>
+      <span class="sub">평소엔 '전체'로 3시에 한 번에 · 오전 급건은 '급건만' · CS 건만 따로 뽑을 땐 'CS 재발송만' (목록도 같이 걸러져요)</span></div>
     <div class="uploads">
       <button class="btn" id="cjDl1" type="button" disabled>1창고 CJ 등록 파일</button>
       <button class="btn" id="cjDl2" type="button" disabled>2창고 CJ 등록 파일</button>
@@ -226,13 +230,12 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <button class="btn ghost small" id="cjRe1" type="button" hidden>1창고 다시 받기</button>
       <button class="btn ghost small" id="cjRe2" type="button" hidden>2창고 다시 받기</button>
       <button class="btn ghost small" id="cjRe3" type="button" hidden>3창고 다시 받기</button>
-      <label class="urgsel" id="cjUrgL" for="cjUrg"><input type="checkbox" id="cjUrg"> 급건만 받기</label>
       <button class="row-del" id="cjNone" type="button">전부 체크 빼기</button>
       <button class="row-del" id="cjSkip" type="button" hidden></button>
-      <span class="sub">평소엔 3시에 전부 한 번에. 오전에 먼저 보낼 건만 뽑으려면 '급건만 받기'를 켜거나, '전부 체크 빼기' 후 보낼 건만 체크하세요.</span>
+      <span class="sub">직접 고르려면 '전부 체크 빼기' 후 보낼 건만 체크하세요.</span>
     </div>
     <div class="tabs small" id="shipTabs" role="tablist"><button type="button" role="tab" data-t="todo">처리할 요청</button><button type="button" role="tab" data-t="file">송장 출력 중</button><button type="button" role="tab" data-t="sent">발송 완료</button><button type="button" role="tab" data-t="cancel">취소</button></div>
-    <div class="csonly"><label class="urgsel" id="csOnlyL" for="csOnly"><input type="checkbox" id="csOnly"> CS 재발송 건만 보기</label><span class="sub" id="csPick"></span></div>
+    <div class="csonly"><span class="sub" id="csPick"></span></div>
     <div class="tablewrap"><table class="shipt"><thead><tr><th>요청일 · 번호</th><th>방식</th><th>목적 · 요청 부서</th><th>받는 사람</th><th>상품 · 출고 창고</th><th>상태</th><th></th></tr></thead><tbody id="shipBody"></tbody></table></div>
     <div class="msg" id="shipMsg"></div>
     <details class="settings"><summary>피킹 기록 시트 연동 (원송장 → 피킹 담당자)</summary>
@@ -1448,8 +1451,10 @@ const SLACK = (() => {
       reqs.forEach(r=>{if((r.status==='sent'&&r.sentAt<lim||r.status==='cancel'&&(r.cancelAt||r.at)<lim)&&!r.purgedAt){SHIP.PII.forEach(k=>{fan['requests/'+r.id+'/'+k]=null});if(r.quick&&r.quick.driver)fan['requests/'+r.id+'/quick/driver']=null;(r.items||[]).forEach((it,i)=>{if(it.raw&&it.raw.cells)fan['requests/'+r.id+'/items/'+i+'/raw/cells']=null});fan['requests/'+r.id+'/purgedAt']=Date.now()}});
       if(Object.keys(fan).length){purging=true;update(ref(fdb,ROOT),fan).catch(()=>{}).finally(()=>{purging=false})}}
 
-    const onlyUrg=()=>$('cjUrg').checked;
-    const readyFor=(r,u)=>!skip.has(r.id)&&(!onlyUrg()||r.urgent)&&r.method==='parcel'&&(r.status==='req'||r.status==='file')&&!needSite(r)&&unitsOf(r).includes(u)&&!prog(r,u);
+    // 받을 범위 (하나만 고름): 전체 / 급건만 / CS 재발송만 — 목록도 같이 걸러져요
+    let scope='all';const onlyUrg=()=>scope==='urg', onlyCs=()=>scope==='cs';
+    const inScope=r=>(!onlyUrg()||r.urgent)&&(!onlyCs()||r.cs);
+    const readyFor=(r,u)=>!skip.has(r.id)&&inScope(r)&&r.method==='parcel'&&(r.status==='req'||r.status==='file')&&!needSite(r)&&unitsOf(r).includes(u)&&!prog(r,u);
     const fileIn=(r,u)=>prog(r,u)==='file'&&r.status!=='sent'&&r.status!=='cancel'&&unitsOf(r).includes(u);
     const brandCnt=(s,f)=>BRANDS.map(b=>[b,reqs.filter(r=>f(r,s+'·'+b)).length]).filter(x=>x[1]);
     function renderShip(){
@@ -1462,15 +1467,16 @@ const SLACK = (() => {
       SITES.forEach((s,i)=>{const b=$('cjDl'+s[0]);const bc=bySite[i];b.textContent=s+' CJ 등록 파일 ('+(bc.length?txt(bc):'0건')+')';b.disabled=!bc.length;
         b.title=bc.length>1?'브랜드마다 파일이 따로 받아져요':'';
         const rc=brandCnt(s,fileIn);const rb=$('cjRe'+s[0]);rb.hidden=!rc.length;rb.textContent=s+' 다시 받기 ('+txt(rc)+')'});
-      {const nu=reqs.filter(r=>r.urgent&&r.status==='req'&&r.method==='parcel').length;$('cjUrgL').lastChild.textContent=' 급건만 받기'+(nu?' ('+nu+')':'');$('cjUrgL').classList.toggle('on',onlyUrg())}
+      {const nu=reqs.filter(r=>r.urgent&&inTab(r)).length,nc=reqs.filter(r=>r.cs&&inTab(r)).length;
+        document.querySelectorAll('#cjScope button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.s===scope);b.textContent=b.dataset.s==='all'?'전체':b.dataset.s==='urg'?'급건만'+(nu?' ('+nu+')':''):'CS 재발송만'+(nc?' ('+nc+')':'')})}
       $('cjDl').textContent='전체 한 번에';$('cjDl').disabled=!bySite.some(bc=>bc.length);
       const nSkip=reqs.filter(r=>skip.has(r.id)&&r.status==='req').length;$('cjSkip').hidden=!nSkip;$('cjSkip').textContent='체크 뺀 '+nSkip+'건은 CJ 파일에서 빠져요 · 전부 다시 넣기';
-      const csOn=$('csOnly').checked;{const nc=reqs.filter(r=>r.cs&&inTab(r)).length;$('csOnlyL').lastChild.textContent=' CS 재발송 건만 보기'+(nc?' ('+nc+')':'');$('csOnlyL').classList.toggle('on',csOn);
+      const csOn=onlyCs();{
         // CS 재발송으로 나갈 상품 합계 (창고·브랜드별) — 피킹용
         const pk=$('csPick');pk.replaceChildren();if(csOn){const sum=new Map();reqs.filter(r=>r.cs&&inTab(r)).forEach(r=>live(r).forEach(({it})=>{const k=(itemUnit(r,it)||'창고 미정')+'|'+it.label;sum.set(k,(sum.get(k)||0)+SHIP.shipQty(it))}));
           const by={};[...sum].forEach(([k,n])=>{const [u,l]=k.split('|');(by[u]=by[u]||[]).push(l+' × '+n)});
           Object.keys(by).sort().forEach(u=>pk.appendChild(el('div',{},[el('b',{text:u+' '}),by[u].join(', ')])));if(!sum.size)pk.textContent='이 탭에는 CS 재발송 건이 없어요.'}}
-      const rows=reqs.filter(r=>inTab(r)&&(!csOn||r.cs)).sort((a,b)=>tab==='todo'?(rank(a)-rank(b)||a.at-b.at):(b.sentAt||b.fileAt||b.at)-(a.sentAt||a.fileAt||a.at));
+      const rows=reqs.filter(r=>inTab(r)&&inScope(r)).sort((a,b)=>tab==='todo'?(rank(a)-rank(b)||a.at-b.at):(b.sentAt||b.fileAt||b.at)-(a.sentAt||a.fileAt||a.at));
       const tb=$('shipBody');tb.replaceChildren();
       if(!rows.length){tb.appendChild(el('tr',{},[el('td',{colspan:'9',class:'empty',text:tab==='todo'?'처리할 요청이 없어요.':'해당하는 요청이 없어요.'})]));return}
       for(const r of rows){const [stT,stC]=SHIP.STATUS(r);const t=new Date(r.at);const locked=r.status==='sent'||r.status==='cancel';
@@ -1599,9 +1605,9 @@ const SLACK = (() => {
         list.forEach(r=>{fan['requests/'+r.id+'/prog/'+u]='file';if(!touched.has(r.id))touched.set(r.id,{r,s:new Set()});touched.get(r.id).s.add(u)});await new Promise(res=>setTimeout(res,600))}
       for(const {r,s} of touched.values()){if(unitsOf(r).every(x=>s.has(x)||prog(r,x))){fan['requests/'+r.id+'/status']='file';fan['requests/'+r.id+'/fileAt']=at}}
       if(!names.length)return;
-      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
+      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+(onlyCs()?'CS 재발송만 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
     $('cjSkip').onclick=()=>{skip.clear();renderShip()};
-    $('cjUrg').onchange=renderShip;$('csOnly').onchange=renderShip;
+    document.querySelectorAll('#cjScope button').forEach(b=>b.onclick=()=>{scope=b.dataset.s;renderShip()});
     $('cjNone').onclick=()=>{reqs.filter(r=>r.status==='req'&&r.method==='parcel').forEach(r=>skip.add(r.id));renderShip()};
     $('cjDl').onclick=()=>cjGet(SITES);SITES.forEach(s=>{$('cjDl'+s[0]).onclick=()=>cjGet([s]);$('cjRe'+s[0]).onclick=()=>cjRe([s])});
     async function cjRe(sites){const names=[];for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>fileIn(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;names.push(...await cjDownload(list,u));await new Promise(res=>setTimeout(res,600))}
