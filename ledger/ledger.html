@@ -1782,18 +1782,22 @@ const SLACK = (() => {
         boxes.forEach(([it,q],k)=>out.push(Object.assign({},r,a,{no:cjNo(r,u)+'-B'+SHIP.pad(k+1),items:[Object.assign({},it,{qty:q,ship:q})],
           cjMemo:'[대량 출고] 박스 '+(k+1)+'/'+boxes.length+(r.extNo?' 전표 '+r.extNo:'')})))}return out}
     // CS 재발송 건은 파일을 따로 (창고 담당자가 CS 건인지 알 수 있게) — 결과 파일은 섞어서 올려도 돼요
-    async function cjDownload(list,u){const out=[];const groups=[list.filter(r=>!r.cs),list.filter(r=>r.cs)];
+    async function cjDownload(list,u,tag){const out=[];const groups=[list.filter(r=>!r.cs),list.filter(r=>r.cs)];
       for(let g=0;g<2;g++){const rs=cjRows(groups[g],u);if(!rs.length)continue;if(out.length)await new Promise(res=>setTimeout(res,600));
-        const d=new Date();const fname='CJ등록_'+siteU(u)+'_'+brandU(u)+(g?'_CS재발송':'')+'_'+SHIP.ymd(d).replace(/-/g,'')+'_'+SHIP.pad(d.getHours())+SHIP.pad(d.getMinutes())+'_'+rs.length+'건.xlsx';
+        const d=new Date();const fname='CJ등록_'+siteU(u)+'_'+brandU(u)+(g?'_CS재발송':'')+(tag||'')+'_'+SHIP.ymd(d).replace(/-/g,'')+'_'+SHIP.pad(d.getHours())+SHIP.pad(d.getMinutes())+'_'+rs.length+'건.xlsx';
         SHIP.downloadAoa(SHIP.cjRegisterAoa(rs),'신창고',fname,[10,12,40,12,6,10,15,15,10,50,24,14,16,10,10]);out.push(fname)}
       return out}
     // 창고 담당자마다 자기 창고 파일만 받을 수 있게 (전체 한 번에도 가능)
-    async function cjGet(sites){const names=[],fan={},at=Date.now();const touched=new Map();
-      for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>readyFor(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;names.push(...await cjDownload(list,u));
+    // 이 PC 창고를 정해두면, 다른 창고 파일은 '확인용'으로만 받아요 — 상태(송장 출력 중)는 그대로, 그 창고에서 받을 때 바뀜
+    async function cjGet(sites){const names=[],fan={},at=Date.now();const touched=new Map();let peek=0;
+      for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>readyFor(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;
+        const own=!myWh()||siteU(u)===myWh();names.push(...await cjDownload(list,u,own?'':'_확인용'));if(!own){peek++;await new Promise(res=>setTimeout(res,600));continue}
         list.forEach(r=>{fan['requests/'+r.id+'/prog/'+u]='file';if(!touched.has(r.id))touched.set(r.id,{r,s:new Set()});touched.get(r.id).s.add(u)});await new Promise(res=>setTimeout(res,600))}
       for(const {r,s} of touched.values()){if(unitsOf(r).every(x=>s.has(x)||prog(r,x))){fan['requests/'+r.id+'/status']='file';fan['requests/'+r.id+'/fileAt']=at}}
       if(!names.length)return;
-      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+(onlyCs()?'CS 재발송 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.')}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
+      const pk=peek?' ('+myWh()+' PC라서 다른 창고 파일은 확인용으로만 받았어요 — 상태는 그대로라 그 창고에서 다시 받을 수 있어요.)':'';
+      if(!Object.keys(fan).length)return sMsg(names.join(', ')+' 파일을 받았어요.'+pk);
+      try{await update(ref(fdb,ROOT),fan);sMsg((onlyUrg()?'급건만 ':'')+(onlyCs()?'CS 재발송 ':'')+names.join(', ')+' 파일을 받았어요.'+(names.some(n=>n.includes('_CS재발송'))?' (CS재발송 파일은 CS 사고 재발송 건이에요)':'')+' CJ 프로그램에 올려 송장을 출력한 뒤, 결과 파일(파일접수 상세내역)을 여기에 올려주세요.'+pk)}catch(e){sMsg('상태를 저장하지 못했어요.',true)}}
     $('cjSkip').onclick=()=>{skip.clear();renderShip()};
     document.querySelectorAll('#cjScope button').forEach(b=>b.onclick=()=>{scope=b.dataset.s;renderShip()});
     $('cjNone').onclick=()=>{reqs.filter(r=>r.status==='req'&&viaCj(r)).forEach(r=>skip.add(r.id));renderShip()};
@@ -1803,8 +1807,8 @@ const SLACK = (() => {
       if(own||btn.dataset.arm==='1'){delete btn.dataset.arm;btn.classList.remove('armed');return fn()}
       btn.dataset.arm='1';btn.classList.add('armed');const old=btn.textContent;btn.textContent=label+' 파일이에요 — 맞으면 한 번 더 누르세요';
       setTimeout(()=>{if(btn.dataset.arm==='1'){delete btn.dataset.arm;btn.classList.remove('armed');renderShip()}},4000)};
-    $('cjDl').onclick=()=>guard($('cjDl'),myWh()?'전체 창고':'all',()=>cjGet(SITES))();
-    SITES.forEach(s=>{$('cjDl'+s[0]).onclick=guard($('cjDl'+s[0]),s,()=>cjGet([s]));$('cjRe'+s[0]).onclick=guard($('cjRe'+s[0]),s,()=>cjRe([s]))});
+    $('cjDl').onclick=()=>cjGet(SITES);
+    SITES.forEach(s=>{$('cjDl'+s[0]).onclick=()=>cjGet([s]);$('cjRe'+s[0]).onclick=guard($('cjRe'+s[0]),s,()=>cjRe([s]))});
     async function cjRe(sites){const names=[];for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>fileIn(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;names.push(...await cjDownload(list,u));await new Promise(res=>setTimeout(res,600))}
       if(names.length)sMsg(names.join(', ')+' 파일을 다시 받았어요. 이미 CJ에 올린 건이면 중복 등록하지 않게 주의하세요.')}
     // CJ 결과 파일 → 송장번호 짝짓기 (요청번호 뒤 -1/-2/-3 은 창고)
