@@ -1086,8 +1086,11 @@ const SLACK = (() => {
     pickTimer=setTimeout(async()=>{const r=await lookupPick(t);if(my!==pickSeq)return;r.searched=!r.err;csPickApply(r)},350)}
   $('csTrk').addEventListener('input',csPickLookup);
   $('csPicker').addEventListener('input',()=>{$('csPicker').dataset.src='';$('csPicker').dataset.auto='';[...$('csPickHits').children].forEach(x=>x.classList.remove('on'))});
-  const PART_T=new Set(['구성품 누락','실란트 누락','불량','파손']);
-  const sendList=()=>csAct==='other'?csL.send:csL.issue;  // 실제로 나가는 상품
+  const PART_T=new Set(['구성품 누락','불량','파손']);
+  // 실란트 누락: 사고 상품은 기록만, 실제로 나가는 건 실란트픽스 (사방넷 100107-0001) — 실란트 재고에서 차감
+  const SEAL_CODE='100107-0001';const isSeal=()=>$('csType').value==='실란트 누락'&&csAct==='same';
+  const sendList=()=>{if(csAct==='other')return csL.send;if(!isSeal())return csL.issue;  // 실제로 나가는 상품
+    const p=byCode.get(SEAL_CODE)||{};const by=new Map();csL.issue.forEach(x=>{const k=x.site||'';const o=by.get(k)||{code:SEAL_CODE,label:p.alias||p.name||'실란트픽스',qty:0,site:x.site||'',ded:true};o.qty+=Math.max(1,x.qty||0);by.set(k,o)});return[...by.values()]};
   const csShipOn=()=>csAct==='same'||csAct==='other';
   const csIn=()=>csAct==='in';  // 주문 취소 → 재고 되돌리기 (입고)
   function csDefaultDeduct(){if(!dedTouched||csIn())$('csDeduct').checked=CS_DEDUCT.has($('csType').value)&&csShipOn()}
@@ -1122,7 +1125,7 @@ const SLACK = (() => {
   function renderCs(){
     const t=$('csType').value;$('csWrongBlk').hidden=t!=='오배송';
     $('csIssueHint').textContent=t==='오배송'?'원래 주문한 상품 (고객이 받았어야 할 상품)':'문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요';
-    document.querySelectorAll('.csact button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===csAct));
+    document.querySelectorAll('.csact button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===csAct));{const sb=document.querySelector('.csact button[data-a=same]');if(sb)sb.textContent=t==='실란트 누락'?'실란트 보내기':'같은 상품 다시 보내기'}
     $('csSendBlk').hidden=csAct!=='other';$('csShipBox').hidden=!csShipOn();
     renderStock();
     renderList('issue',csAct==='same'||csIn()||(csAct==='log'&&$('csDeduct').checked));renderList('wrong',false);renderList('send',true)}
@@ -1132,6 +1135,7 @@ const SLACK = (() => {
     const ded=$('csDeduct').checked;const parts=sendList().filter(x=>x.part).length;
     $('csStock').textContent=!t?'':ded?'재고: 보낸 상품이 사방넷 출고 파일에 \'재출고(사고처리)\'로 차감돼요'+(csShipOn()?' (송장이 나온 뒤)':'')+'.':
       '재고: 차감 안 해요'+(csShipOn()&&!CS_DEDUCT.has(t)?' — 사방넷에서 이미 빠진 재고라서요 (누락·분실·오배송 등).':'.');
+    if(isSeal()&&csShipOn()){const n=sendList().reduce((t,x)=>t+x.qty,0);$('csStock').textContent=n?'보내는 것: 실란트픽스 '+n+'개 — 송장에도 실란트픽스로 나가요. 재고는 실란트픽스에서 차감 (송장이 나온 뒤), 사고 상품은 차감 안 해요.':'보내는 것: 실란트픽스 — 위에 실란트가 빠진 상품을 담아주세요 (보고용, 창고도 골라주세요).';$('csStock').className='csstock on';return}
     if(parts&&csShipOn()&&!ded){$('csStock').textContent='재고: 구성품을 빼서 보내는 '+parts+'줄은 그 상품 재고를 차감해요 (송장이 나온 뒤)'+(sendList().length>parts?'. 나머지는 차감 안 해요.':'.');$('csStock').className='csstock on';return}
     $('csStock').className='csstock'+(ded?' on':'')}
   document.querySelectorAll('.csact button').forEach(b=>b.onclick=()=>{csAct=b.dataset.a;csDefaultDeduct();renderCs();updateAdd();if(csAct==='other')$('csQ3').focus()});
@@ -1160,15 +1164,15 @@ const SLACK = (() => {
     const now=new Date(),date=today(),id='c'+now.getTime()+Math.random().toString(36).slice(2,6);
     const csType=$('csType').value,brand=$('csBrand').value,ded=$('csDeduct').checked,shp=csShipOn(),orderNo=csF('csOrder'),trk=csF('csTrk'),memo=csF('memo'),req=csF('req'),by=byName();
     const mk=L=>L.filter(x=>x.qty>0||(x.part&&PART_T.has($('csType').value))).map(x=>{const o={code:x.code,label:x.label,qty:x.qty,site:x.site||''};if(x.part&&PART_T.has($('csType').value))o.part=x.part;return o});
-    const items=mk(csL.issue), wrongItems=csType==='오배송'?mk(csL.wrong):[], diff=csAct==='other', out=diff?mk(csL.send):items;
+    const items=mk(csL.issue), wrongItems=csType==='오배송'?mk(csL.wrong):[], diff=csAct==='other', seal=isSeal(), out=diff?mk(csL.send):seal?sendList().map(x=>Object.assign({},x)):items;
     const doc={id,date,at:now.getTime(),kind:'cs',csType,brand,reason:'CS·'+csType,deduct:ded,act:csAct,orderNo,trk,items,label:items.map(x=>x.label).join(', '),code:'',qa:0,qb:0,req,memo,by,uploadedAt:0};
-    if(wrongItems.length)doc.wrongItems=wrongItems;if(diff)doc.sendItems=out;
+    if(wrongItems.length)doc.wrongItems=wrongItems;if(diff||seal)doc.sendItems=out;
     {const pk=csF('csPicker');if(pk){doc.picker=pk;const ps=($('csPicker').dataset.src||'').split('|');if(ps[0])doc.pickSrc=ps[0]+(ps[1]?' '+tabDate(ps[1]):'')}}
-    if(shp&&!ded&&out.some(x=>x.part))doc.deduct=true;  // 구성품을 빼서 보내면 그 상품은 차감
+    if(shp&&!ded&&out.some(x=>x.part||x.ded))doc.deduct=true;  // 구성품을 빼서 보내면 그 상품은 차감
     const fan={};let rq=null;
     if(shp){const rid=SHIP.newId();rq={id:rid,no:SHIP.newNo(),at:now.getTime(),day:date,by:$('me').value.trim()||req,dept:'CS파트',method:'parcel',dest:'customer',purpose:'CS '+csType+' ('+brand+')',orderNo:'',
         name:csF('csName'),phone:csF('csPhone'),phone2:'',zip:csF('csZip'),addr:csF('csAddr'),msg:csF('csMsg'),wish:'',bulkRef:'',memo:[orderNo&&'주문 '+orderNo,memo].filter(Boolean).join(' · '),
-        items:out.map(x=>Object.assign({code:x.code,label:x.label,qty:x.qty,site:x.site,brand},x.part?{part:x.part}:{})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:'재출고(사고처리)',nodeduct:!ded,csOrder:orderNo};
+        items:out.map(x=>Object.assign({code:x.code,label:x.label,qty:x.qty,site:x.site,brand},x.part?{part:x.part}:{},x.ded?{ded:true}:{})),wh:'',status:'req',urgent:$('csUrgent').checked,cs:{date,id},csReason:'재출고(사고처리)',nodeduct:!ded,csOrder:orderNo};
       doc.shipReq=rid;doc.shipNo=rq.no;doc.urgent=rq.urgent;fan['requests/'+rid]=rq}
     else if(csIn()){doc.deduct=false;doc.restock=true;items.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'in',wh:stockOf(x.site),to:'',reason:'주문 취소 입고',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
@@ -1669,7 +1673,7 @@ const SLACK = (() => {
         const tr=el('tr',{class:(r.method==='bulk'?'bulkrow':'')+(short?' shortrow':'')},[
           el('td',{class:'code',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())+'\n'+r.no}),
           el('td',{},[el('span',{class:mcls,text:SHIP.METHODS[r.method]})]),
-          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.part&&x.qty>0)?'구성품 뺀 상품만 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
+          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.ded)?'실란트픽스 재고 차감':(r.items||[]).some(x=>x.part&&x.qty>0)?'구성품 뺀 상품만 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
           el('td',{},[el('div',{text:r.purgedAt?SHIP.maskName(r.name):r.name}),r.batch?el('div',{class:'code',text:r.batch.title}):null]),
           el('td',{},[itemsBox]),
           el('td',{},[el('span',{class:'pill '+stC,text:stT}),progBox,!r.prog&&r.tracking?el('div',{class:'code',text:r.tracking}):null,]),
@@ -1747,7 +1751,7 @@ const SLACK = (() => {
       const at0=Date.now();let n=0,cnt=0;const reason=r.csReason||SHIP.reasonFor(r.dest,r.purpose);const P='requests/'+r.id+'/';
       const trk=Object.assign({},r.trk||{});
       for(const u of units){const s=siteU(u);const ids=[];const tk=trkByUnit[u]||patch.tracking||'';if(tk)trk[u]=tk;
-        live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct&&!it.part)return;/* 구성품을 빼서 보낸 줄은 그 상품 재고 차감 */const q=SHIP.shipQty(it);if(!(q>0))return;/* 0개(구성품만 적은 줄)는 차감 없음 */const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
+        live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct&&!it.part&&!it.ded)return;/* 구성품을 빼서 보낸 줄은 그 상품 재고 차감 */const q=SHIP.shipQty(it);if(!(q>0))return;/* 0개(구성품만 적은 줄)는 차감 없음 */const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
           fan['days/'+date+'/'+id]={id,date,at:now,kind:'out',wh:stockOf(s),to:'',reason,code:it.code,barcode:p.barcode||'',label:it.label,qa:q,qb:0,req:r.by||'',memo:r.no+(s==='3창고'?' · 3창고':'')+' · '+r.purpose+(r.csOrder?' · 주문 '+r.csOrder:'')+(r.batch?' · '+r.batch.title:'')+(tk?' · '+tk:''),by:me(),uploadedAt:0,src:r.cs?'cs:'+r.cs.id:'req:'+r.id}});
         fan[P+'prog/'+u]='sent';if(tk)fan[P+'trk/'+u]=tk;fan[P+'ledger/'+u]=ids;cnt+=ids.length}
       if(Array.isArray(r.ledger))fan[P+'ledgerOld']=r.ledger;
