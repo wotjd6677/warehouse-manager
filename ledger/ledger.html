@@ -603,8 +603,9 @@ const SHIP = (() => {
   function cjRegisterAoa(reqs) {
     const rows = [CJ_HEAD];
     for (const r of reqs) for (const it of r.items) {
-      const q = shipQty(it); if (!(q > 0)) continue;
-      rows.push(['', '', it.label || '', '', q, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송]' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
+      const q = shipQty(it); if (!(q > 0) && !it.part) continue;  // 0개여도 구성품을 적은 줄은 송장에 (CJ 프로그램이 수량 없으면 출력 안 해서 1로, 실제 구성품 수량은 C열 글자로)
+      const csT = r.cs ? (/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] || '' : '';
+      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.label || '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
@@ -1110,12 +1111,12 @@ const SLACK = (() => {
   function renderList(key,withSite){const tb=$({issue:'csItems',wrong:'csWrongItems',send:'csSendItems'}[key]);tb.replaceChildren();const L=csL[key];
     if(!L.length){tb.appendChild(el('tr',{},[el('td',{class:'sub',text:key==='send'?'보낼 상품을 검색해서 담아주세요.':'담긴 상품 없음'})]));}
     L.forEach((it,i)=>{
-      const q=el('input',{type:'number',min:'1',value:String(it.qty),inputmode:'numeric','aria-label':'수량',class:'qin'});q.oninput=()=>{it.qty=Math.max(0,parseInt(q.value,10)||0);updateAdd()};
+      const q=el('input',{type:'number',min:'0',value:String(it.qty),inputmode:'numeric','aria-label':'수량',class:'qin'});q.oninput=()=>{it.qty=Math.max(0,parseInt(q.value,10)||0);updateAdd()};
       const sel=el('select',{class:'sitesel','aria-label':'출고 창고'},[el('option',{value:'',text:'창고 선택'}),...SITES.map(s=>el('option',{text:s}))]);sel.value=it.site||'';sel.classList.toggle('miss',!it.site);sel.onchange=()=>{it.site=sel.value;sel.classList.toggle('miss',!it.site);if(key==='issue')csPickLookup();updateAdd()};
       const x=el('button',{type:'button',class:'row-del',text:'빼기'});x.onclick=()=>{L.splice(i,1);if(key==='issue')csPickLookup();renderCs();updateAdd()};
       const ex=isExt(byCode.get(it.code));
       // 구성품: 사방넷 상품을 고르고 구성품 이름을 적음 (예: 바퀴). 구성품만 보내는 줄은 재고 차감 안 함
-      const pt=key!=='wrong'&&PART_T.has($('csType').value)?el('input',{type:'text',class:'partin',value:it.part||'',placeholder:key==='send'?'구성품만 보내면 이름 (예: 바퀴)':'구성품 이름 (예: 바퀴)','aria-label':'구성품'}):null;if(pt)pt.oninput=()=>{it.part=pt.value.trim();renderStock()};
+      const pt=key!=='wrong'&&PART_T.has($('csType').value)?el('input',{type:'text',class:'partin',value:it.part||'',placeholder:key==='send'?'구성품만 보내면 이름·수량 (예: 바퀴 2세트)':'구성품 이름·수량 (예: 바퀴 2세트)','aria-label':'구성품'}):null;if(pt)pt.oninput=()=>{it.part=pt.value.trim();renderStock()};
       tb.appendChild(el('tr',{},[el('td',{},[el('div',{text:it.label}),el('div',{class:'code',text:it.code+(ex?' · '+String(byCode.get(it.code).abbr).toUpperCase()+' 상품 (따로 처리)':'')}),pt]),el('td',{},[q]),el('td',{},[withSite?(ex?el('span',{class:'pill done',text:'따로'}):sel):null]),el('td',{},[x])]));
     })}
   function renderCs(){
@@ -1142,7 +1143,7 @@ const SLACK = (() => {
     const S=sendList();
     if(csIn()){if(!csL.issue.length)m.push('입고할 상품');if(csL.issue.some(x=>!x.site&&!isExt(byCode.get(x.code))))m.push('입고 창고');if(csL.issue.some(x=>isExt(byCode.get(x.code))))m.push('3PL·대신 상품 빼기');}
     if((ded||shp)&&!S.length)m.push(csAct==='other'?'보낼 상품':'상품');
-    if([...csL.issue,...csL.wrong,...csL.send].some(x=>!(x.qty>0)))m.push('수량');
+    if([...csL.issue,...csL.wrong,...csL.send].some(x=>!(x.qty>0)&&!(x.part&&PART_T.has($('csType').value))))m.push('수량 (구성품을 적었으면 0개도 돼요)');
     if((ded||shp)&&S.some(x=>isExt(byCode.get(x.code))))m.push('3PL·대신 상품 빼기 (따로 처리돼서 차감·재발송 안 해요)');
     if((ded||shp)&&S.some(x=>!x.site&&!isExt(byCode.get(x.code))))m.push('보낼 상품 출고 창고');
     if(shp){if(!csF('csName'))m.push('받는 분');if(!csF('csPhone'))m.push('전화번호');if(!csF('csAddr'))m.push('주소');if(!authUser)m.push('로그인 (맨 위 출고 요청 칸 · CS파트는 본사 계정)')}
@@ -1158,7 +1159,7 @@ const SLACK = (() => {
     if(csMissing().length)return;$('addBtn').disabled=true;
     const now=new Date(),date=today(),id='c'+now.getTime()+Math.random().toString(36).slice(2,6);
     const csType=$('csType').value,brand=$('csBrand').value,ded=$('csDeduct').checked,shp=csShipOn(),orderNo=csF('csOrder'),trk=csF('csTrk'),memo=csF('memo'),req=csF('req'),by=byName();
-    const mk=L=>L.filter(x=>x.qty>0).map(x=>{const o={code:x.code,label:x.label,qty:x.qty,site:x.site||''};if(x.part&&PART_T.has($('csType').value))o.part=x.part;return o});
+    const mk=L=>L.filter(x=>x.qty>0||(x.part&&PART_T.has($('csType').value))).map(x=>{const o={code:x.code,label:x.label,qty:x.qty,site:x.site||''};if(x.part&&PART_T.has($('csType').value))o.part=x.part;return o});
     const items=mk(csL.issue), wrongItems=csType==='오배송'?mk(csL.wrong):[], diff=csAct==='other', out=diff?mk(csL.send):items;
     const doc={id,date,at:now.getTime(),kind:'cs',csType,brand,reason:'CS·'+csType,deduct:ded,act:csAct,orderNo,trk,items,label:items.map(x=>x.label).join(', '),code:'',qa:0,qb:0,req,memo,by,uploadedAt:0};
     if(wrongItems.length)doc.wrongItems=wrongItems;if(diff)doc.sendItems=out;
@@ -1171,7 +1172,7 @@ const SLACK = (() => {
       doc.shipReq=rid;doc.shipNo=rq.no;doc.urgent=rq.urgent;fan['requests/'+rid]=rq}
     else if(csIn()){doc.deduct=false;doc.restock=true;items.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'in',wh:stockOf(x.site),to:'',reason:'주문 취소 입고',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
-    else if(ded){out.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
+    else if(ded){out.filter(x=>x.qty>0).forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
     if(csType==='품절'&&trk.replace(/\D/g,'').length>=10&&authUser){const oid=oosId(trk);const it0=items[0]||{};
       fan['oos/'+oid]={id:oid,trk:trk.replace(/\D/g,''),wh:it0.site||siteFor(byCode.get(it0.code))||'1창고',day:date,at:now.getTime(),by,src:'cs:'+id,status:'wait',item:items.map(x=>x.label).join(', '),orderNo,platform:'',name:'',phone:''};doc.oos=oid}
@@ -1583,7 +1584,7 @@ const SLACK = (() => {
     const inTab=r=>tab==='todo'?(r.status==='req'):tab==='file'?r.status==='file':tab==='sent'?(r.status==='sent'&&r.sentAt>Date.now()-14*864e5):r.status==='cancel'&&r.at>Date.now()-14*864e5;
     const rank=r=>(r.urgent?-1:r.method==='bulk'?0:r.method==='quick'?1:2);
     const itemSite=(r,it)=>it.site||siteFor(byCode.get(it.code))||r.site||'';
-    const live=r=>(r.items||[]).map((it,i)=>({it,i})).filter(x=>SHIP.shipQty(x.it)>0&&!isExt(byCode.get(x.it.code)));
+    const live=r=>(r.items||[]).map((it,i)=>({it,i})).filter(x=>(SHIP.shipQty(x.it)>0||x.it.part)&&!isExt(byCode.get(x.it.code)));
     const sitesOf=r=>[...new Set(live(r).map(x=>itemSite(r,x.it)).filter(Boolean))].sort();
     const needSite=r=>live(r).some(x=>!itemSite(r,x.it));
     // 택배로 송장이 나가는 요청: 택배 + 대량 출고(롯데마트 등 센터 납품도 택배로 나감)
@@ -1648,7 +1649,7 @@ const SLACK = (() => {
           const sel=el('select',{'aria-label':it.label+' 출고 창고',class:'sitesel'});sel.appendChild(el('option',{value:'',text:'창고?'}));SITES.forEach(s=>{const o=el('option',{text:s});if(s===st)o.selected=true;sel.appendChild(o)});
           sel.disabled=locked||!!(st&&prog(r,itemUnit(r,it)));if(!st&&sq>0&&!locked){sel.classList.add('miss');sel.title=NEED_MSG}
           sel.onchange=()=>update(ref(fdb,ROOT+'/requests/'+r.id+'/items/'+i),{site:sel.value||null}).catch(()=>sMsg('저장하지 못했어요.',true));
-          itemsBox.appendChild(el('div',{class:'irow'+(sq<it.qty?' short':'')},[sel,el('span',{},[it.label+' ',it.part?el('b',{class:'partb',text:'구성품만: '+it.part+' '}):null,el('span',{class:'code',text:(sq<it.qty?(it.qty+' → '+sq):'× '+it.qty)+' · '+itemBrand(it)})])]))});
+          itemsBox.appendChild(el('div',{class:'irow'+(sq<it.qty?' short':'')},[sel,el('span',{},[it.label+' ',it.part?el('b',{class:'partb',text:'구성품만: '+it.part+' '}):null,el('span',{class:'code',text:(it.part&&!(it.qty>0)?'재고 차감 없음':sq<it.qty?(it.qty+' → '+sq):'× '+it.qty)+' · '+itemBrand(it)})])]))});
         if(needSite(r)&&!locked)itemsBox.appendChild(el('div',{class:'need',text:'창고 선택 필요'}));
         const progBox=el('div',{});if(viaCj(r)&&unitsOf(r).length>1||r.prog)unitsOf(r).forEach(u=>{const p=prog(r,u);progBox.appendChild(el('div',{class:'code',text:u+' '+(p==='sent'?'발송 '+trkOf(r,u):p==='file'?'송장 출력 중':'대기')}))});
         const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
@@ -1668,7 +1669,7 @@ const SLACK = (() => {
         const tr=el('tr',{class:(r.method==='bulk'?'bulkrow':'')+(short?' shortrow':'')},[
           el('td',{class:'code',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())+'\n'+r.no}),
           el('td',{},[el('span',{class:mcls,text:SHIP.METHODS[r.method]})]),
-          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.part)?'구성품 뺀 상품만 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
+          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.part&&x.qty>0)?'구성품 뺀 상품만 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
           el('td',{},[el('div',{text:r.purgedAt?SHIP.maskName(r.name):r.name}),r.batch?el('div',{class:'code',text:r.batch.title}):null]),
           el('td',{},[itemsBox]),
           el('td',{},[el('span',{class:'pill '+stC,text:stT}),progBox,!r.prog&&r.tracking?el('div',{class:'code',text:r.tracking}):null,]),
@@ -1746,7 +1747,7 @@ const SLACK = (() => {
       const at0=Date.now();let n=0,cnt=0;const reason=r.csReason||SHIP.reasonFor(r.dest,r.purpose);const P='requests/'+r.id+'/';
       const trk=Object.assign({},r.trk||{});
       for(const u of units){const s=siteU(u);const ids=[];const tk=trkByUnit[u]||patch.tracking||'';if(tk)trk[u]=tk;
-        live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct&&!it.part)return;/* 구성품을 빼서 보낸 줄은 그 상품 재고 차감 */const q=SHIP.shipQty(it);const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
+        live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct&&!it.part)return;/* 구성품을 빼서 보낸 줄은 그 상품 재고 차감 */const q=SHIP.shipQty(it);if(!(q>0))return;/* 0개(구성품만 적은 줄)는 차감 없음 */const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
           fan['days/'+date+'/'+id]={id,date,at:now,kind:'out',wh:stockOf(s),to:'',reason,code:it.code,barcode:p.barcode||'',label:it.label,qa:q,qb:0,req:r.by||'',memo:r.no+(s==='3창고'?' · 3창고':'')+' · '+r.purpose+(r.csOrder?' · 주문 '+r.csOrder:'')+(r.batch?' · '+r.batch.title:'')+(tk?' · '+tk:''),by:me(),uploadedAt:0,src:r.cs?'cs:'+r.cs.id:'req:'+r.id}});
         fan[P+'prog/'+u]='sent';if(tk)fan[P+'trk/'+u]=tk;fan[P+'ledger/'+u]=ids;cnt+=ids.length}
       if(Array.isArray(r.ledger))fan[P+'ledgerOld']=r.ledger;
