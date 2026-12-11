@@ -188,6 +188,8 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .bcrow{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #eee;font-size:14px}.bcrow span:first-child{flex:1}
 #bcGo{margin-top:8px}
 .destbook{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0;padding:10px;background:#fff7e6;border:1px solid #f0d090;border-radius:8px}.destbook .sub{width:100%}
+.sealq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-weight:600}.sealq .qin{width:70px}
+.reqedit{margin:8px 0}.reqedit summary{cursor:pointer;color:var(--accent,#2b5bd7);font-weight:600}
 
 </style></head><body><div class="wrap">
   <header>
@@ -405,7 +407,7 @@ const SHIP = (() => {
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0) && !it.part) continue;  // 0개여도 구성품을 적은 줄은 송장에 (CJ 프로그램이 수량 없으면 출력 안 해서 1로, 실제 구성품 수량은 C열 글자로)
       const csT = r.cs ? (/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] || '' : '';
-      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.label || '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
+      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
