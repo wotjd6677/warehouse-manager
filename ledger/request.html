@@ -180,6 +180,13 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .csstock.in{color:var(--in);font-weight:500}
 .scoperow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.seg.scope{width:auto;display:inline-grid;grid-template-columns:repeat(3,auto)}.seg.scope button{padding:6px 14px}.seg.scope button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .oosg th.num,.oosg td.num{text-align:right;width:70px}.oosg td:first-child{width:45%}
+.mywh{display:inline-flex;flex-direction:row;align-items:center;gap:6px}
+.btn.otherwh{opacity:.55}.btn.armed{background:var(--warn)!important;color:#fff!important;opacity:1}
+.oosfile{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+
+.bcres{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.bcres .chip{border:1px solid #ccd;background:#fff;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:13px}.bcres .chip:hover{background:#eef3ff}
+.bcrow{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #eee;font-size:14px}.bcrow span:first-child{flex:1}
+#bcGo{margin-top:8px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -456,9 +463,77 @@ const SHIP = (() => {
   const PII = ['phone', 'phone2', 'zip', 'addr', 'msg', 'orderer'];
   // 양식 '브랜드' 칸 → 무타공·홈비·프레스룸·케리프 (CJ 파일은 브랜드마다 따로)
   const normBrand = b => { b = String(b || ''); return /홈비/.test(b) ? '홈비' : /프레스룸/i.test(b) ? '프레스룸' : /케리프/.test(b) ? '케리프' : /무타공/.test(b) ? '무타공' : ''; };
-  return { normBrand, HQ_EMAIL, LOGI_EMAIL, hash, METHODS, DESTS, reasonFor, STATUS, ymd, pad, newId, newNo, fbKey, partial, shipQty, maskName, trackUrl, PURGE_DAYS, readSheet, parseImport, cjRegisterAoa, parseCjResult, replyAoa, downloadAoa, PII, CJ_HEAD };
+  // 발주서 PDF 원본 받기 (reqPhotos/<요청>/doc 에 저장, 로그인해야 읽혀요)
+  const openDoc = async (get, ref, fdb, ROOT, r) => { const sn = await get(ref(fdb, ROOT + '/reqPhotos/' + r.id + '/doc')); const d = sn.val(); if (!d || !/^data:application\/pdf;base64,/.test(d.data || '')) return false;
+    const bin = atob(d.data.split(',')[1]); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })); const a = document.createElement('a'); a.href = url; a.download = d.name || (r.no + '_발주서.pdf'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); return true; };
+  // ===== 바코드 라벨 (EAN-13) — 애니라벨 V3720F (A4 12칸: 2열×6줄, 칸 약 100×46.4mm) =====
+  const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+  const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+  const EAN_P = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+  const eanCheck = d12 => { let s = 0; for (let i = 0; i < 12; i++) s += (+d12[i]) * (i % 2 ? 3 : 1); return String((10 - s % 10) % 10); };
+  const eanOk = c => /^\d{13}$/.test(c) && eanCheck(c.slice(0, 12)) === c[12];
+  function eanSvg(code) { // 13자리 → SVG 문자열 (숫자 포함)
+    const d = String(code); const p = EAN_P[+d[0]]; let bits = '101';
+    for (let i = 1; i <= 6; i++) bits += (p[i - 1] === 'L' ? EAN_L : EAN_G)[+d[i]];
+    bits += '01010'; for (let i = 7; i <= 12; i++) bits += EAN_R[+d[i]]; bits += '101';
+    const m = 1, qz = 9, W = bits.length * m + qz * 2, H = 60; let rects = '';
+    for (let i = 0; i < bits.length; i++) if (bits[i] === '1') { const guard = i < 3 || (i >= 45 && i < 50) || i >= 92; rects += `<rect x="${qz + i * m}" y="0" width="${m}" height="${guard ? H : H - 8}"/>`; }
+    const t = (x, s) => `<text x="${x}" y="${H + 2}" font-size="9" font-family="monospace" text-anchor="middle">${s}</text>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 4}" preserveAspectRatio="xMidYMid meet">${rects}${t(qz - 4, d[0])}${t(qz + 3 + 21, d.slice(1, 7))}${t(qz + 50 + 21, d.slice(7))}${t(qz + 95 + 5, '&gt;')}</svg>`;
+  }
+  // 라벨지 규격 — 원래 쓰던 라벨 프로그램(Printec) 양식 파일에 저장된 값 그대로 (칸 크기·위/왼쪽 여백·칸 사이)
+  const LABEL_SPECS = {
+    v3720f: { name: '애니라벨 V3720F (12칸 · 바코드 라벨)', cols: 2, rows: 6, w: 76.15, h: 46.68, left: 28.0, top: 9.1, gx: 2.5, gy: 0, bw: 40, bh: 24, fs: 9 },
+    l27: { name: '애니라벨 V3350 (27칸 · 62.7×30.1mm)', cols: 3, rows: 9, w: 62.7, h: 30.1, left: 8.7, top: 10.8, gx: 2.25, gy: 0, bw: 34, bh: 15, fs: 6.5 }
+  };
+  // 바코드 목록 — 라벨 프로그램 양식(.lbl) 128개에서 읽어낸 것: [바코드, [사방넷 상품코드…], 첫 줄, 둘째 줄]
+  const BARCODE_LIST = [["8800385540045",["100781-0001"],"감성 스탠딩 행주걸이",""],["8800385540168",["100009-0002"],"욕실선반 루키","(일자선반 실버)"],["8800385540175",["100359-0001"],"빗수납드라이기거치대","(매트그레이)"],["8800385540274",["100757-0002"],"루밍 원형 센서등","(센서형(웜화이트))"],["8800385540304",["100046-0004"],"못없이 벽선반","(화이트우드 30)"],["8800385540311",["100046-0007"],"못없이 벽선반","(오크 30)"],["8800385540441",["100228-0001"],"자석현관 우산꽂이","(블랙)"],["8800385540540",["100430-0001"],"투명 옷정리트레이","(화이트 소형)"],["8800385540557",["100430-0002"],"투명 옷정리트레이","(화이트 중형)"],["8800385540595",["100844-0001"],"견고한 휴지걸이 덮개형","(그레이)"],["8800385540663",["101275-0001"],"흡착킹 만능 스텐 후크","(실버)"],["8800385540670",["101275-0002"],"흡착킹 만능 스텐 후크","(화이트)"],["8800385540687",["101275-0003"],"흡착킹 만능 스텐 후크","(블랙)"],["8800385540694",["100384-0001"],"튜브형미끄럼방지매트","(화이트)"],["8800385540700",["100384-0002"],"튜브형미끄럼방지매트","(그레이)"],["8800385540717",["100384-0003"],"튜브형미끄럼방지매트","(베이지)"],["8800385540724",["100009-0001"],"욕실선반 루키 일자선반","(블랙)"],["8800385540731",["100009-0003"],"욕실선반 루키 코너선반","(블랙)"],["8800385540748",["100009-0004"],"욕실선반 루키 코너선반","(실버)"],["8800385540755",["100359-0002"],"빗수납드라이기거치대","(매트블랙)"],["8800385540762",["100359-0003"],"빗수납드라이기거치대","(세라믹화이트)"],["8800385540779",["100476-0001"],"스텐드라이기거치대 드라이기거치대",""],["8800385540786",["100546-0001"],"욕실 스텐 T자고리","(양면테이프형)"],["8800385540793",["100071-0001"],"청소도구걸이 블랙","(일반형)"],["8800385540809",["100071-0002"],"청소도구걸이 블랙","(고리형)"],["8800385540816",["100071-0003"],"청소도구걸이 실버","(일반형)"],["8800385540823",["100071-0004"],"청소도구걸이 실버","(고리형)"],["8800385540830",["100844-0002"],"견고한 휴지걸이 덮개형","(블랙)"],["8800385540847",["100844-0003"],"견고한 휴지걸이 덮개형","(화이트)"],["8800385540854",["100654-0001"],"최신식 화장실 휴대폰거치대 화이트",""],["8800385540861",["100607-0002"],"미끄럼방지 욕실의자 화이트 대형",""],["8800385540878",["100607-0004"],"미끄럼방지 욕실의자 옐로우","(대형)"],["8800385540885",["100607-0006"],"미끄럼방지 욕실의자 카키","(대형)"],["8800385540892",["100607-0010"],"미끄럼방지 욕실의자 핑크 대형",""],["8800385540908",["101245-0001"],"그리딩 규조토발매트","(라이트 그레이소형)"],["8800385540915",["101245-0003"],"그리딩 규조토발매트","(화이트블랙소형)"],["8800385540922",["101245-0002"],"그리딩 규조토발매트","(라이트그레이대형)"],["8800385540939",["101245-0004"],"그리딩 규조토발매트","(화이트블랙대형)"],["8800385540946",["100858-0001"],"깔끔한 소프트규조토발매트","(타원형소형)"],["8800385540953",["100858-0002"],"깔끔한 소프트규조토발매트","(사각형소형)"],["8800385540960",["100858-0003"],"깔끔한 소프트규조토발매트","(타원형중형)"],["8800385540977",["100858-0004"],"깔끔한 소프트규조토발매트","(사각형중형)"],["8800385540984",["100791-0001"],"모자 세탁망 2세대","(화이트)"],["8800385540991",["100791-0002"],"모자 세탁망 3세대","(화이트)"],["8800385541004",["100580-0001"],"깔끔 이불정리도구","(화이트)"],["8800385541011",["100580-0003"],"깔끔 이불정리도구","(그레이)"],["8800385541028",["100547-0001"],"방수 와플 의자커버","(아이보리)"],["8800385541035",["100547-0004"],"방수 와플 의자커버","(그린)"],["8800385541042",["100547-0006"],"방수 와플 의자커버","(다크그레이)"],["8800385541059",["100569-0001"],"엉덩이 전용 의자커버","(블랙)"],["8800385541066",["100569-0004"],"엉덩이 전용 의자커버","(브라운)"],["8800385541073",["100569-0006"],"엉덩이 전용 의자커버","(아이보리)"],["8800385541080",["100414-0001"],"그래픽 세탁망","(소형)"],["8800385541097",["100414-0002"],"그래픽 세탁망","(중형)"],["8800385541103",["100414-0003"],"그래픽 세탁망","(대형)"],["8800385541110",["100414-0004"],"그래픽 세탁망","(특대형)"],["8800385541127",["100414-0006"],"그래픽 세탁망","(원형)"],["8800385541134",["100414-0005"],"그래픽 세탁망","(원통형)"],["8800385541165",["100340-0002","100343-0001"],"도시락 속옷양말정리함","(뚜껑포함 화이트 1칸)"],["8800385541172",["100340-0001","100343-0002"],"도시락 속옷양말정리함","(뚜껑포함 화이트 10칸)"],["8800385541189",["100340-0003","100343-0003"],"도시락 속옷양말정리함","(뚜껑포함 화이트 15칸)"],["8800385541196",["101179-0001"],"모자옷걸이","(블랙 2개입)"],["8800385541202",["101179-0002"],"모자옷걸이","(화이트 2개입)"],["8800385541219",["100231-0001"],"부착식 속옷서랍장","(가로형(가로로길게) 투명 칸막이없음)"],["8800385541226",["100231-0002"],"부착식 속옷서랍장","(가로형(가로로길게) 투명 칸막이(12칸))"],["8800385541233",["100038-0001"],"붙이는 아크릴거울","(라운드형 20cmX20cm)"],["8800385541240",["100038-0002"],"붙이는 아크릴거울","(라운드형 30cmX30cm)"],["8800385541257",["100038-0003"],"붙이는 아크릴거울","(라운드형 40cmX40cm)"],["8800385541264",["100678-0005"],"미드센츄리 전자레인지선반","(중형1단)"],["8800385541271",["100228-0002"],"자석현관 우산꽂이","(화이트)"],["8800385541288",["100018-0001"],"자석키친타올걸이","(화이트)"],["8800385541295",["100018-0002"],"자석키친타올걸이","(블랙)"],["8800385541301",["100719-0001"],"감자튀김 밀봉집게","(12개입)"],["8800385541318",["100846-0001"],"높은난간 회전트레이","(소형)"],["8800385541325",["101368-0001"],"슬림핏 주방 도마 걸이","(실버 1단)"],["8800385541332",["101368-0002"],"슬림핏 주방 도마 걸이","(실버 2단)"],["8800385541349",["100698-0001"],"베이지무드 주방매트 라운드","(40x60cm)"],["8800385541356",["100698-0002"],"베이지무드 주방매트 스퀘어","(40x60cm)"],["8800385541363",["100698-0003"],"베이지무드 주방매트 라운드","(40x120cm)"],["8800385541370",["100698-0004"],"베이지무드 주방매트 스퀘어","(40x120cm)"],["8800385541387",["100519-0002"],"푹신한 층간소음방지슬리퍼","(레몬여성용)"],["8800385541394",["100519-0003"],"푹신한 층간소음방지슬리퍼","(그린여성용)"],["8800385541400",["100519-0006"],"푹신한 층간소음방지슬리퍼","(브라운남성용)"],["8800385541417",["100519-0008"],"푹신한 층간소음방지슬리퍼","(그레이남성용)"],["8800385541424",["100757-0001"],"루밍 원형 센서등","(센서형(쿨화이트))"],["8800385541431",["100064-0001"],"흡착식 미끄럼방지매트","(화이트 소형)"],["8800385541448",["100064-0002"],"흡착식 미끄럼방지매트","(화이트대형)"],["8800385541455",["100064-0003"],"흡착식 미끄럼방지매트","(그레이 소형(53x53))"],["8800385541462",["100064-0004"],"미끄럼방지매트","(그레이 대형)"],["8800385541479",["100230-0001"],"원터치 슬림 휴지통","(화이트)"],["8800385541486",["100230-0002"],"원터치 슬림 휴지통","(블랙)"],["8800385541493",["100050-0002"],"실리콘 변기솔 실리콘변기솔+청소솔","(그레이)"],["8800385541509",["100265-0001"],"접이식빨래바구니","(그레이)"],["8800385541516",["100478-0001"],"손잡이 걸이형 음식물쓰레기통","(일반형 화이트)"],["8800385541523",["100478-0002"],"손잡이 걸이형 음식물쓰레기통","(일반형 그레이)"],["8800385560081",["101253-0002"],"슬립트 원터치 라이스 디스펜서","(대형 크림)"],["8800385560296",["101241-0002"],"에어빈 센서휴지통","(12L)"],["8800385560302",["101241-0001"],"에어빈 센서휴지통","(9L)"],["8800385560319",["101239-0001"],"에어빈 센서휴지통 프로",""],["8800385560326",["100760-0031"],"와플무늬 분리형 소파커버","(그레이 1인용 일반형)"],["8800385560333",["100760-0032"],"와플무늬 분리형 소파커버","(그레이 2인용 일반형)"],["8800385560340",["100760-0033"],"와플무늬 분리형 소파커버","(그레이 3인용 일반형)"],["8800385560357",["100760-0034"],"와플무늬 분리형 소파커버","(그레이 4인용 일반형)"],["8800385560364",["100760-0035"],"와플무늬 분리형 소파커버","(그레이 1인용 확장형)"],["8800385560371",["100760-0036"],"와플무늬 분리형 소파커버","(그레이 2인용 확장형)"],["8800385560388",["100760-0037"],"와플무늬 분리형 소파커버","(그레이 3인용 확장형)"],["8800385560395",["100760-0038"],"와플무늬 분리형 소파커버","(그레이 4인용 확장형)"],["8800385560401",["100760-0039"],"와플무늬 분리형 소파커버","(그레이 카우치형 XL)"],["8800385560418",["100760-0040"],"와플무늬 분리형 소파커버","(그레이 카우치형 2XL)"],["8800385560425",["100760-0051"],"와플무늬 분리형 소파커버","(베이지 1인용 일반형)"],["8800385560432",["100760-0052"],"와플무늬 분리형 소파커버","(베이지 2인용 일반형)"],["8800385560449",["100760-0053"],"와플무늬 분리형 소파커버","(베이지 3인용 일반형)"],["8800385560456",["100760-0054"],"와플무늬 분리형 소파커버","(베이지 4인용 일반형)"],["8800385560463",["100760-0055"],"와플무늬 분리형 소파커버","(베이지 1인용 확장형)"],["8800385560470",["100760-0056"],"와플무늬 분리형 소파커버","(베이지 2인용 확장형)"],["8800385560487",["100760-0057"],"와플무늬 분리형 소파커버","(베이지 3인용 확장형)"],["8800385560494",["100760-0058"],"와플무늬 분리형 소파커버","(베이지 4인용 확장형)"],["8800385560500",["100760-0059"],"와플무늬 분리형 소파커버","(베이지 카우치형 XL)"],["8800385560517",["100760-0060"],"와플무늬 분리형 소파커버","(베이지 카우치형 2XL)"],["8800385560524",["101058-0001"],"흡착 화장실 시계","(화이트)"],["8800385560548",["101265-0001"],"모그라프 인테리어 단모 발매트 모던패턴","(블루 스트라이프)"],["8800385560555",["101265-0002"],"모그라프 인테리어 단모 발매트 모던패턴","(블랙 스트라이프)"],["8800385560562",["101265-0003"],"모그라프 인테리어 단모 발매트 모던패턴","(블루 라인)"],["8800385560579",["101265-0004"],"모그라프 인테리어 단모 발매트 모던패턴","(그린 라인)"],["8800385560609",["101196-0001"],"멜루미나 포터블램프","(실버)"],["8800385560616",["101196-0002"],"멜루미나 포터블램프","(그라파이트)"],["8800385560623",["101196-0003"],"멜루미나 포터블램프","(블랙)"],["8800385560630",["101253-0001"],"슬립트 원터치 라이스 디스펜서","(소형 크림)"]];
+  const BC_BY_CODE = {}, BC_BY_EAN = {};
+  BARCODE_LIST.forEach(([e, cs, n1, n2]) => { const o = { ean: e, codes: cs, n1, n2 }; BC_BY_EAN[e] = o; cs.forEach(c => { if (!BC_BY_CODE[c]) BC_BY_CODE[c] = o; }); });
+  const barcodeOf = code => BC_BY_CODE[code] || null, barcodeByEan = e => BC_BY_EAN[e] || null;
+  // labels: [{code, name}] (낱개마다 1장) → 인쇄용 HTML (라벨지 고르기·여백 조정은 그 창에서)
+  function labelSheetHtml(labels, title) {
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const codes = [...new Set(labels.map(l => l.code))]; const svgs = {}; codes.forEach(c => { svgs[c] = eanSvg(c); });
+    const data = JSON.stringify({ labels: labels.map(l => { const k = BC_BY_EAN[l.code]; return { c: l.code, n: k ? k.n1 : l.name, n2: k ? k.n2 : '' }; }), svgs, specs: LABEL_SPECS }).replace(/</g, '\\u003c');
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:'Malgun Gothic','맑은 고딕',sans-serif}
+.pg{width:210mm;height:297mm;position:relative;page-break-after:always;overflow:hidden}
+.lb{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:1mm 2mm}
+.nm{line-height:1.25;text-align:center;overflow:hidden;width:100%;font-weight:600;margin-top:1.2mm}.nm div{white-space:nowrap;overflow:hidden;text-overflow:clip}.bc svg{width:100%;height:100%;display:block}
+.bar{position:fixed;top:0;left:0;right:0;background:#fffbe6;border-bottom:1px solid #e5c100;padding:8px 12px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:9}
+.bar input{width:56px}@media print{.bar{display:none}}@media screen{body{background:#ddd;padding-top:64px}.pg{background:#fff;margin:0 auto 10px}.lb{outline:1px dashed #bbb;border-radius:2mm}.lb.sk{outline-color:#eee}}
+</style></head><body><div class="bar"><b>${esc(title)}</b><span id="cnt"></span>
+<label>라벨지 <select id="sp"></select></label><label title="이미 몇 칸 쓴 라벨지를 이어 쓸 때">시작 칸 <input id="st" type="number" min="1" value="1"></label><label>위 <input id="ot" type="number" step="0.5" value="0">mm</label><label>왼쪽 <input id="ol" type="number" step="0.5" value="0">mm</label>
+<button onclick="print()">출력</button><span style="color:#666">배율 100%(실제 크기) · 여백 없음으로 출력. 칸이 어긋나면 위/왼쪽 mm를 조정하세요 (+는 아래/오른쪽).</span></div><div id="pages"></div>
+<script>const D=${data};const LS=(()=>{try{return window.opener&&window.opener.localStorage||localStorage}catch(e){return null}})();
+const get=k=>{try{return LS&&LS.getItem(k)}catch(e){return null}},set=(k,v)=>{try{LS&&LS.setItem(k,v)}catch(e){}};
+const sp=document.getElementById('sp');Object.entries(D.specs).forEach(([k,v])=>{const o=document.createElement('option');o.value=k;o.textContent=v.name;sp.appendChild(o)});sp.value=D.specs[get('lbl-spec')]?get('lbl-spec'):'v3720f';
+const ot=document.getElementById('ot'),ol=document.getElementById('ol'),st=document.getElementById('st');
+function loadOff(){let o={};try{o=JSON.parse(get('lbl-off-'+sp.value)||'{}')}catch(e){}ot.value=o.t||0;ol.value=o.l||0}
+function draw(){const S=D.specs[sp.value],per=S.cols*S.rows,t=+ot.value||0,l=+ol.value||0;let skip=Math.max(0,Math.min(per-1,(parseInt(st.value)||1)-1));
+ const left=(S.left!=null?S.left:(210-S.cols*S.w-(S.cols-1)*S.gx)/2)+l,top=(S.top!=null?S.top:(297-S.rows*S.h-(S.rows-1)*S.gy)/2)+t;
+ const box=document.getElementById('pages');box.textContent='';const cells=Array(skip).fill(null).concat(D.labels);
+ for(let i=0;i<cells.length;i+=per){const pg=document.createElement('div');pg.className='pg';
+  cells.slice(i,i+per).forEach((L,k)=>{const r=Math.floor(k/S.cols),c=k%S.cols;const d=document.createElement('div');d.className='lb'+(L?'':' sk');
+   d.style.cssText='left:'+(left+c*(S.w+S.gx))+'mm;top:'+(top+r*(S.h+S.gy))+'mm;width:'+S.w+'mm;height:'+S.h+'mm';
+   if(L){const b=document.createElement('div');b.className='bc';b.style.width=S.bw+'mm';b.style.height=S.bh+'mm';b.innerHTML=D.svgs[L.c];
+    const n=document.createElement('div');n.className='nm';n.style.fontSize=S.fs+'pt';[L.n,L.n2].filter(Boolean).forEach(x=>{const q=document.createElement('div');q.textContent=x;n.appendChild(q)});
+    d.append(b,n);}
+   pg.appendChild(d)});box.appendChild(pg)}
+ box.querySelectorAll('.nm div').forEach(q=>{let f=parseFloat(q.parentNode.style.fontSize);while(q.scrollWidth>q.clientWidth+1&&f>5){f-=0.5;q.style.fontSize=f+'pt'}});
+ document.getElementById('cnt').textContent='라벨 '+D.labels.length+'장 · A4 '+Math.ceil(cells.length/per)+'장'}
+sp.onchange=()=>{set('lbl-spec',sp.value);loadOff();draw()};[ot,ol].forEach(x=>x.oninput=()=>{set('lbl-off-'+sp.value,JSON.stringify({t:+ot.value||0,l:+ol.value||0}));draw()});st.oninput=draw;
+loadOff();draw();<\/script></body></html>`;
+  }
+  return { eanOk, eanSvg, labelSheetHtml, barcodeOf, barcodeByEan, BARCODE_LIST, openDoc, normBrand, HQ_EMAIL, LOGI_EMAIL, hash, METHODS, DESTS, reasonFor, STATUS, ymd, pad, newId, newNo, fbKey, partial, shipQty, maskName, trackUrl, PURGE_DAYS, readSheet, parseImport, cjRegisterAoa, parseCjResult, replyAoa, downloadAoa, PII, CJ_HEAD };
 })();
 // 상품 매칭: 저장된 연결 → 옵션별칭 일치 → 모델명 → 상품명 비슷한 후보
+// 롯데마트 판매코드(880…) → 사방넷 상품코드: 지금까지 받은 발주서(9/30~12/7)로 미리 맞춰둔 것. 화면에서 고르면 그게 우선이에요.
+const LOTTE_SEED = {"8800385541479": "100230-0001", "8800385541486": "100230-0002", "8800385541349": "100698-0001", "8800385541356": "100698-0002", "8800385541363": "100698-0003", "8800385541370": "100698-0004", "8800385541110": "100414-0004", "8800385541127": "100414-0006", "8800385541301": "100719-0001", "8800385541097": "100414-0002", "8800385541103": "100414-0003", "8800385540168": "100009-0002", "8800385540175": "100359-0001", "8800385540595": "100844-0001", "8800385540663": "101275-0001", "8800385540670": "101275-0002", "8800385540687": "101275-0003", "8800385540724": "100009-0001", "8800385540731": "100009-0003", "8800385540748": "100009-0004", "8800385540755": "100359-0002", "8800385540762": "100359-0003", "8800385540786": "100546-0001", "8800385540793": "100071-0001", "8800385540809": "100071-0002", "8800385540816": "100071-0003", "8800385540823": "100071-0004", "8800385540830": "100844-0002", "8800385540847": "100844-0003", "8800385540861": "100607-0002", "8800385540878": "100607-0004", "8800385540885": "100607-0006", "8800385540892": "100607-0010", "8800385540915": "101245-0003", "8800385540922": "101245-0002", "8800385540939": "101245-0004", "8800385540946": "100858-0001", "8800385540953": "100858-0002", "8800385540960": "100858-0003", "8800385540977": "100858-0004", "8800385540984": "100791-0001", "8800385540991": "100791-0002", "8800385541028": "100547-0001", "8800385541035": "100547-0004", "8800385541042": "100547-0006", "8800385541066": "100569-0004", "8800385541080": "100414-0001", "8800385541134": "100414-0005", "8800385541387": "100519-0002", "8800385541394": "100519-0003", "8800385541448": "100064-0002", "8800385541462": "100064-0004", "8800385541493": "100050-0002", "8800385560357": "100760-0034", "8800385560418": "100760-0040", "8800385560425": "100760-0051", "8800385560432": "100760-0052", "8800385560449": "100760-0053", "8800385560456": "100760-0054", "8800385560463": "100760-0055", "8800385560500": "100760-0059", "8800385560548": "101265-0001", "8800385560555": "101265-0002", "8800385560562": "101265-0003", "8800385560579": "101265-0004", "8800385560470": "100760-0056", "8800385560494": "100760-0058", "8800385541233": "100038-0001", "8800385541240": "100038-0002", "8800385540304": "100046-0004", "8800385541004": "100580-0001", "8800385541011": "100580-0003", "8800385540694": "100384-0001", "8800385540700": "100384-0002", "8800385540717": "100384-0003", "8800385540779": "100476-0001", "8800385540854": "100654-0001", "8800385541400": "100519-0006", "8800385541417": "100519-0008", "8800385541431": "100064-0001", "8800385541455": "100064-0003", "8800385560326": "100760-0031", "8800385560333": "100760-0032", "8800385560340": "100760-0033", "8800385560364": "100760-0035", "8800385560371": "100760-0036", "8800385560388": "100760-0037", "8800385560395": "100760-0038", "8800385541196": "101179-0001", "8800385541202": "101179-0002", "8800385541257": "100038-0003"};
+SHIP.BARCODE_LIST.forEach(([e, cs]) => { if (!LOTTE_SEED[e]) LOTTE_SEED[e] = cs[0]; });  // 라벨 양식에서 읽은 바코드도 롯데 매칭에 사용
 function shipMatcher(products, byCode) {
   const n = s => String(s || '').toLowerCase().replace(/[\s·ㆍ.,()\[\]\-_/]+/g, '');
   const byAlias = new Map(); products.forEach(p => { if (p.alias) { const k = n(p.alias); if (!byAlias.has(k)) byAlias.set(k, p); } });
@@ -467,6 +542,8 @@ function shipMatcher(products, byCode) {
   return function match(fmt, it, extMap) {
     const saved = extMap && extMap[fmt] && extMap[fmt][SHIP.fbKey(it.ext)];
     if (saved && byCode.has(saved)) return { code: saved, how: 'map', cands: [byCode.get(saved)] };
+    const seeded = fmt === 'lotte' && LOTTE_SEED[it.ext];
+    if (seeded && byCode.has(seeded)) return { code: seeded, how: 'map', cands: [byCode.get(seeded)] };
     const a = byAlias.get(n(it.ext)) || byAlias.get(n(it.extName));
     if (a) return { code: a.code, how: 'alias', cands: [a] };
     const model = it.raw && it.raw.model;
@@ -490,24 +567,34 @@ function shipMatcher(products, byCode) {
 // 롯데마트 발주의뢰서 PDF (pdf.js 글자 위치) → 대량 출고 요청 1건
 // pages: [[{s,x,y}]...]  (y는 위가 큼)
 function parseLottePdf(pages) {
-  const near = (arr, lab, dy) => { const L = arr.find(i => i.s.replace(/\s/g, '').startsWith(lab)); if (!L) return ''; const c = arr.filter(i => i !== L && Math.abs(i.y - L.y) <= (dy || 6) && i.x > L.x).sort((a, b) => a.x - b.x); return c.length ? c[0].s.trim() : ''; };
-  const all = pages.flat(); if (!all.some(i => i.s.includes('발주의뢰서'))) return null;
-  const vendor = near(all, '유통업체:') || near(all, '유통업체') || '롯데마트';
-  const slip = near(all, '전표번호'), dest = near(all, '입고처');
+  // 글자가 한 자씩 따로 나오는 PDF도 있어서, 같은 줄(y)의 글자를 이어 붙인 '줄' 단위로 라벨을 찾아요
+  const linesOf = arr => { const L = []; [...arr].sort((a, b) => b.y - a.y || a.x - b.x).forEach(i => { let l = L.find(z => Math.abs(z.y - i.y) <= 2.5); if (!l) { l = { y: i.y, it: [] }; L.push(l); } l.it.push(i); });
+    return L.map(l => { const it = l.it.sort((a, b) => a.x - b.x); let t = '', px = null; it.forEach(i => { if (px != null && i.x - px > 14) t += ' '; t += i.s; px = i.x + i.s.length * 9.7; }); return { y: l.y, t }; }); };
+  const all = pages.flat(); const lines = linesOf(all); const joined = lines.map(l => l.t).join('\n');
+  if (!/발\s*주\s*의\s*뢰\s*서/.test(joined) && !(joined.includes('판매코드') && joined.includes('상품명'))) return null;
+  const grab = re => { for (const l of lines) { const m = re.exec(l.t); if (m) return m[1].trim(); } return ''; };
+  const vendor = grab(/유통업체\s*:\s*([^\s]+)/) || '롯데마트';
+  const slip = grab(/전\s*표\s*번\s*호\s*(\d{8,12})/) || ((all.find(i => /^\d{10}$/.test(i.s.trim()) && i.y > 650) || {}).s || '');
+  const dest = grab(/입\s*고\s*처\s*([^\s]+?\(\d+\))/) || grab(/입\s*고\s*처\s*(\S+)/);
   const dates = all.filter(i => /^\d{4}-\d{2}-\d{2}$/.test(i.s.trim())).sort((a, b) => b.y - a.y || a.x - b.x).map(i => i.s.trim());
   const items = [];
+  let cols = null;  // 첫 장의 칸 위치를 다음 장에도 써요 (다음 장엔 머리줄이 없어요)
   for (const it of pages) {
-    const H = it.find(i => i.s.trim() === '상품명'); if (!H) continue;
-    const col = n => { const c = it.find(i => i.s.trim() === n && Math.abs(i.y - H.y) < 12); return c ? c.x : null; };
-    const xNo = col('번호') ?? 40, xIn = col('입수'), xQ = col('수량'), xU = col('단위'), xName = H.x, xSpec = col('규격') ?? (xName + 80);
-    const total = it.find(i => /수량\s*합계/.test(i.s)); const bottom = total ? total.y : -1e9;
-    const anchors = it.filter(i => /^\d{1,3}$/.test(i.s.trim()) && Math.abs(i.x - xNo) < 15 && i.y < H.y - 8 && i.y > bottom).sort((a, b) => b.y - a.y);
+    const H = it.find(i => i.s.trim() === '상품명');
+    if (H) { const col = n => { const c = it.find(i => i.s.trim() === n && Math.abs(i.y - H.y) < 12); return c ? c.x : null; };
+      cols = { top: H.y - 8, xNo: col('번호') ?? 40, xIn: col('입수'), xQ: col('수량'), xU: col('단위'), xName: H.x, xSpec: col('규격') ?? (H.x + 80) }; }
+    if (!cols) continue;
+    const top0 = H ? cols.top : Math.max(...it.map(i => i.y).filter(y => y < 805), 0) + 6;  // 다음 장: 맨 위 머리글(날짜·주소) 아래부터
+    const { xNo, xIn, xQ, xU, xName, xSpec } = cols;
+    const tl = linesOf(it).find(l => /수\s*량\s*합\s*계/.test(l.t)); const bottom = tl ? tl.y : -1e9;
+    const anchors = it.filter(i => /^\d{1,3}$/.test(i.s.trim()) && Math.abs(i.x - xNo) < 15 && i.y < top0 && i.y > bottom).sort((a, b) => b.y - a.y);
     anchors.forEach((a, k) => {
-      const top = k ? (anchors[k - 1].y + a.y) / 2 : H.y - 8, low = k < anchors.length - 1 ? (anchors[k + 1].y + a.y) / 2 : bottom;
+      const top = k ? (anchors[k - 1].y + a.y) / 2 : top0, low = k < anchors.length - 1 ? (anchors[k + 1].y + a.y) / 2 : bottom;
       const band = it.filter(i => i.y <= top && i.y > low);
       const num = x => { if (x == null) return 0; const c = band.filter(i => /^\d+$/.test(i.s.trim()) && Math.abs(i.x - x) < 16).sort((p, q) => Math.abs(p.y - a.y) - Math.abs(q.y - a.y)); return c.length ? parseInt(c[0].s, 10) : 0; };
       const sale = (band.find(i => /^\d{13}$/.test(i.s.trim())) || {}).s || '', pcode = (band.find(i => /^\d{10}$/.test(i.s.trim())) || {}).s || '';
-      const name = band.filter(i => i.x >= xName - 30 && i.x < xSpec - 5 && !/^\d{10,13}$/.test(i.s.trim())).sort((p, q) => q.y - p.y || p.x - q.x).map(i => i.s.trim()).join('');
+      const nb = band.filter(i => i.x >= xName - 30 && i.x < xSpec - 5 && !/^\d{10,13}$/.test(i.s.trim())); const nx = nb.length ? Math.min(...nb.map(i => i.x)) : 0;
+      const name = nb.filter(i => i.x - nx < 6).sort((p, q) => q.y - p.y || p.x - q.x).map(i => i.s.trim()).join('');  // 상품명 칸 왼쪽 줄에 맞는 글자만 (규격 글자 섞임 방지)
       const per = num(xIn) || 1, boxes = num(xQ), unit = xU != null ? ((band.find(i => Math.abs(i.x - xU) < 16 && /[A-Za-z가-힣]/.test(i.s)) || {}).s || '') : '';
       if (!boxes) return;
       items.push({ ext: sale || pcode || name, extName: name.replace(/^\(ZT\)/, ''), qty: per * boxes, raw: { sale, pcode, name, per, boxes, unit: unit.trim() } });
@@ -561,7 +648,7 @@ function startReqApp(){
   let products=[], byCode=new Map(), match=null;
   function setProducts(j){
     const all=j.rows.map(r=>({code:r[0],barcode:r[1],name:r[2],option:r[3],alias:r[4],loc:r[5],abbr:String(r[7]||'').trim(),optgb:String(r[8]||''),link:String(r[9]||'').trim(),mgmt:String(r[10]||'')}));
-    products=all.filter(o=>(o.optgb===''||o.optgb==='3')&&!o.link&&o.mgmt!=='N'&&!['3pl','대신'].includes(o.abbr.toLowerCase()));  // 3PL·대신 상품은 자체 출고가 아니라 빼요
+    products=all.filter(o=>(o.optgb===''||o.optgb==='3')&&!o.link&&o.mgmt!=='N'&&o.abbr!=='대신');  // 3PL 상품도 하이마트·롯데 대량 출고가 있어 검색돼요 (재고 차감은 기록부에서 안 해요)
     products.forEach(o=>{o.key=norm([o.alias,o.name,o.option,o.code,o.loc].join(' '))});
     byCode=new Map(products.map(p=>[p.code,p])); match=shipMatcher(products,byCode);
   }
@@ -672,12 +759,13 @@ function startReqApp(){
     for(let i=1;i<=d.numPages;i++){const tc=await (await d.getPage(i)).getTextContent();pages.push(tc.items.filter(t=>t.str.trim()).map(t=>({s:t.str,x:t.transform[4],y:t.transform[5]})))}return parseLottePdf(pages)}
   $('xFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=$('xMsg');msg.className='msg';msg.textContent='읽는 중';
     let r=null;
-    if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){try{r=await readPdf(await f.arrayBuffer())}catch(err){msg.className='msg err';msg.textContent='PDF를 읽지 못했어요. 인터넷 연결을 확인하거나, 글자를 고를 수 있는 PDF인지 확인해주세요.';return}}
+    let pdfData='';
+    if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){try{const buf=await f.arrayBuffer();r=await readPdf(buf);if(r&&f.size<8e6)pdfData=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res('');fr.readAsDataURL(f)})}catch(err){msg.className='msg err';msg.textContent='PDF를 읽지 못했어요. 인터넷 연결을 확인하거나, 글자를 고를 수 있는 PDF인지 확인해주세요.';return}}
     else{let aoa;try{aoa=SHIP.readSheet(await f.arrayBuffer())}catch(err){msg.className='msg err';msg.textContent='파일을 읽지 못했어요.';return}r=SHIP.parseImport(aoa)}
     if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
     r.ships.forEach(s=>{s.include=true;s.items.forEach(it=>{const m=match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
     await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
-    X=r;X.file=f.name;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
+    X=r;X.file=f.name;X.pdf=pdfData;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
     msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.'+(r.fmt==='logi'?' 받는 쪽·목적을 골라주세요.':''));$('xBox').hidden=false;renderX()};
   function prodSelect(it){
     const sel=el('select',{'aria-label':'사방넷 상품'});
@@ -711,6 +799,7 @@ function startReqApp(){
       fan['requests/'+id]={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method:$('xMethod').value,dest:$('xDest').value,purpose:$('xPurpose').value,orderNo:'',extNo:s.extNo||'',orderer:s.orderer||'',name:s.name,phone:s.phone||'',phone2:s.phone2||'',zip:s.zip||'',addr:s.addr||'',msg:s.msg||'',wish:s.wish||'',bulkRef:s.bulkRef||'',memo:'',batch,
         items:s.items.map(it=>{const p=byCode.get(it.code);const o={code:it.code,label:label(p),qty:it.qty,raw:it.raw||null};const b=SHIP.normBrand(it.raw&&it.raw.brand);if(b)o.brand=b;return o}),wh:'',status:'req',src:s.src};
       fan['reqSrc/'+SHIP.fbKey(s.src)]=id;
+      if(X.pdf){fan['reqPhotos/'+id+'/doc']={at:now,by:requester(),name:X.file||'발주서.pdf',data:X.pdf};fan['requests/'+id].docName=X.file||'발주서.pdf'}  // 발주서 원본 (박스에 붙일 출력용)
       s.items.forEach(it=>{if(it.how==='pick'||it.how==='guess')fan['reqMap/'+X.fmt+'/'+SHIP.fbKey(it.ext)]=it.code})}
     try{await update(ref(fdb,ROOT),fan);SLACK.batch(batch.title,Object.keys(fan).filter(k=>/^requests\/[^/]+$/.test(k)).map(k=>fan[k]));$('xMsg').className='msg';$('xMsg').textContent=go.length+(X.fmt==='lotte'?'건':'명')+' 요청을 보냈어요. 요청 현황에서 볼 수 있어요.';X=null;$('xBox').hidden=true}
     catch(e){$('xMsg').className='msg err';$('xMsg').textContent='보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.';$('xGo').disabled=false}};
@@ -727,6 +816,7 @@ function startReqApp(){
     if(r.quick){const q=r.quick;box.appendChild(el('div',{text:[q.co,q.vehicle].filter(Boolean).join(' · ')}));if(q.driver)box.appendChild(el('div',{class:'code',text:'기사님 '+q.driver}));if(q.depart)box.appendChild(el('div',{class:'code',text:'출발 '+q.depart}))}
     if(r.bulk){const b=r.bulk;box.appendChild(el('div',{text:[b.how,b.info].filter(Boolean).join(' · ')}))}
     if(r.photoCount){const b=el('button',{type:'button',class:'row-del',text:'검수 사진 '+r.photoCount+'장'});b.onclick=()=>showPhotos(r);box.appendChild(b)}
+    if(r.docName){const b=el('button',{type:'button',class:'row-del',text:'발주서 PDF'});b.onclick=async()=>{try{if(!await SHIP.openDoc(get,ref,fdb,ROOT,r))b.textContent='발주서 파일 없음'}catch(e){b.textContent='불러오지 못했어요'}};box.appendChild(b)}
     if(r.shipMemo)box.appendChild(el('div',{class:'sub',text:r.shipMemo}));
     return box}
   function renderList(){
@@ -738,7 +828,7 @@ function startReqApp(){
     if(!rows.length){tb.appendChild(el('tr',{},[el('td',{colspan:'10',class:'empty',text:reqs.length?'조건에 맞는 요청이 없어요.':'아직 요청이 없어요.'})]));}
     for(const r of rows){const [stT,stC]=SHIP.STATUS(r);const t=new Date(r.at);
       const act=el('td',{});if(r.status==='req'&&!r.wh){const c=el('button',{type:'button',class:'row-del',text:'요청 취소'});c.onclick=async()=>{if(c.dataset.arm!=='1'){c.dataset.arm='1';c.textContent='한 번 더 누르면 취소';setTimeout(()=>{c.dataset.arm='';c.textContent='요청 취소'},4000);return}
-        try{await update(ref(fdb,ROOT+'/requests/'+r.id),{status:'cancel',cancelAt:Date.now(),cancelBy:requester()});SLACK.cancel(r,requester(),false)}catch(e){}};act.appendChild(c)}
+        try{await update(ref(fdb,ROOT),Object.assign({['requests/'+r.id+'/status']:'cancel',['requests/'+r.id+'/cancelAt']:Date.now(),['requests/'+r.id+'/cancelBy']:requester()},r.cs&&r.cs.id?{['days/'+r.cs.date+'/'+r.cs.id+'/shipCanceled']:true}:{}));SLACK.cancel(r,requester(),false)}catch(e){}};act.appendChild(c)}
       const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
       tb.appendChild(el('tr',{class:(r.method==='bulk'?'bulkrow ':'')+(r.status==='sent'&&SHIP.partial(r)?'shortrow':'')},[
         el('td',{class:'code',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())}),
@@ -761,7 +851,7 @@ function startReqApp(){
   // 검수 사진 보기
   async function showPhotos(r){const dlg=$('photoDlg');const box=$('photoBox');box.replaceChildren(el('div',{class:'sub',text:'불러오는 중'}));$('photoTitle').textContent=r.no+' 검수 사진';dlg.showModal();
     try{const s=await get(ref(fdb,ROOT+'/reqPhotos/'+r.id));const v=s.val()||{};box.replaceChildren();
-      const list=Object.values(v).sort((a,b)=>a.at-b.at);if(!list.length)box.appendChild(el('div',{class:'sub',text:'사진이 없어요.'}));
+      const list=Object.values(v).filter(p=>/^data:image\//.test(p.data||'')).sort((a,b)=>a.at-b.at);if(!list.length)box.appendChild(el('div',{class:'sub',text:'사진이 없어요.'}));
       list.forEach(p=>{if(!/^data:image\/(jpeg|png|webp);base64,/.test(p.data||''))return;const img=el('img',{alt:'검수 사진',loading:'lazy'});img.src=p.data;const a=el('a',{href:p.data,download:r.no+'_'+p.at+'.jpg'},[img]);box.appendChild(a)})}
     catch(e){box.replaceChildren(el('div',{class:'msg err',text:'사진을 불러오지 못했어요.'}))}}
   $('photoClose').onclick=()=>$('photoDlg').close();
