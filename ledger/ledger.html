@@ -1716,6 +1716,35 @@ const SLACK = (() => {
       add('주문번호',r.orderNo);add(r.method==='quick'?'희망 도착':r.method==='bulk'?'납품·입하일':'희망 발송일',r.wish);add('발주 정보',r.bulkRef);add('요청 메모',r.memo);
       add('출고 창고 · 브랜드',unitsOf(r).join(', ')+(unitsOf(r).length>1&&viaCj(r)?' (창고·브랜드마다 송장이 따로 나가요)':''));
       box.appendChild(info);
+      /* 창고·브랜드별 송장: 잘못 발송 처리된 창고 되돌리기 / 송장번호 고치기 */
+      if(viaCj(r)&&r.status!=='cancel'&&unitsOf(r).some(u=>prog(r,u)==='sent')){
+        const fx=el('details',{class:'reqedit'});fx.appendChild(el('summary',{text:'창고별 송장 고치기 · 발송 되돌리기'}));
+        unitsOf(r).forEach(u=>{const p=prog(r,u);const line=el('div',{class:'destbook'});line.appendChild(el('b',{text:u}));
+          if(p!=='sent'){line.appendChild(el('span',{class:'sub',text:p==='file'?'송장 출력 중':'대기'}));fx.appendChild(line);return}
+          const ti=el('input',{value:trkOf(r,u)||'',style:'width:200px','aria-label':u+' 송장번호'});
+          const sv=el('button',{type:'button',class:'btn small',text:'송장번호 저장'}),rv=el('button',{type:'button',class:'btn small ghost',text:'발송 되돌리기'});
+          sv.onclick=async()=>{const v=ti.value.trim();if(!v)return sMsg('송장번호를 넣어주세요.',true);const P='requests/'+r.id+'/';const fan={[P+'trk/'+u]:v};
+            live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({i})=>{fan[P+'items/'+i+'/trk']=v});
+            const t2=Object.assign({},r.trk||{},{[u]:v});fan[P+'tracking']=[...new Set(unitsOf(r).map(k=>t2[k]).filter(Boolean))].join(', ');
+            if(r.cs&&r.cs.id)fan['days/'+r.cs.date+'/'+r.cs.id+'/shipTrk']=fan[P+'tracking'];
+            try{await update(ref(fdb,ROOT),fan);sMsg(r.no+' '+u+' 송장번호를 '+v+'로 고쳤어요.')}catch(e){sMsg('저장하지 못했어요.',true)}};
+          rv.onclick=async()=>{if(rv.dataset.arm!=='1'){rv.dataset.arm='1';rv.textContent='정말 되돌릴까요? 한 번 더';setTimeout(()=>{rv.dataset.arm='';rv.textContent='발송 되돌리기'},5000);return}
+            const P='requests/'+r.id+'/';const fan={[P+'prog/'+u]:null,[P+'trk/'+u]:null,[P+'ledger/'+u]:null,[P+'ledgerDay/'+u]:null};
+            live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({i})=>{fan[P+'items/'+i+'/trk']=null});
+            const ids=(r.ledger&&r.ledger[u])||[];let kept=0,del=0;
+            /* 이 창고 몫 기록부 출고 지우기 (사방넷에 이미 올린 건 남김) */
+            const days=r.ledgerDay&&r.ledgerDay[u]?[r.ledgerDay[u]]:[...new Set([r.sentAt?ymd(new Date(r.sentAt)):'',today()].filter(Boolean))];
+            try{for(const id of ids){let found=null;for(const d of days){const sn=await get(ref(fdb,ROOT+'/days/'+d+'/'+id));if(sn.exists()){found=[d,sn.val()];break}}
+                if(!found){const all=entries.concat(past).find(e=>e.id===id);if(all)found=[all.date,all]}
+                if(!found)continue;if(found[1].uploadedAt){kept++;continue}fan['days/'+found[0]+'/'+id]=null;del++}
+              const t2=Object.assign({},r.trk||{});delete t2[u];fan[P+'tracking']=[...new Set(unitsOf(r).map(k=>t2[k]).filter(Boolean))].join(', ')||null;
+              if(r.status==='sent'){fan[P+'status']=unitsOf(r).some(k=>k!==u&&prog(r,k)==='file')?'file':'req';fan[P+'sentAt']=null;fan[P+'sentBy']=null}
+              if(r.cs&&r.cs.id)fan['days/'+r.cs.date+'/'+r.cs.id+'/shipTrk']=fan[P+'tracking'];
+              await update(ref(fdb,ROOT),fan);
+              sMsg(r.no+' '+u+' 발송을 되돌렸어요 — 다시 대기 상태라 그 창고에서 CJ 등록 파일을 받을 수 있어요.'+(del?' 기록부 출고 '+del+'건을 지웠어요.':'')+(kept?' 이미 사방넷에 올린 출고 '+kept+'건은 남아 있어요 — 사방넷에서 직접 되돌려주세요.':''),kept>0)}
+            catch(e){sMsg('되돌리지 못했어요. 인터넷 연결을 확인해주세요.',true)}};
+          line.append(el('span',{class:'sub',text:'발송'}),ti,sv,rv);fx.appendChild(line)});
+        box.appendChild(fx)}
       /* 출력 전(요청됨·송장 출력 중)이면 받는 분 정보 고치기 — CS파트가 등록 후 주소가 바뀐 경우 등 */
       if(viaCj(r)&&r.method!=='bulk'&&(r.status==='req'||r.status==='file')&&!r.purgedAt){
         const ed=el('details',{class:'reqedit'});ed.appendChild(el('summary',{text:'받는 분 정보 고치기 (송장 출력 전)'}));
@@ -1783,7 +1812,7 @@ const SLACK = (() => {
       for(const u of units){const s=siteU(u);const ids=[];const tk=trkByUnit[u]||patch.tracking||'';if(tk)trk[u]=tk;
         live(r).filter(x=>itemUnit(r,x.it)===u).forEach(({it,i})=>{if(tk)fan[P+'items/'+i+'/trk']=tk;if(r.nodeduct&&!it.part&&!it.ded)return;/* 구성품을 빼서 보낸 줄은 그 상품 재고 차감 */const q=SHIP.shipQty(it);if(!(q>0))return;/* 0개(구성품만 적은 줄)는 차감 없음 */const p=byCode.get(it.code)||{};const now=at0+n++;const id='q'+now+Math.random().toString(36).slice(2,6);ids.push(id);
           fan['days/'+date+'/'+id]={id,date,at:now,kind:'out',wh:stockOf(s),to:'',reason,code:it.code,barcode:p.barcode||'',label:it.label,qa:q,qb:0,req:r.by||'',memo:r.no+(s==='3창고'?' · 3창고':'')+' · '+r.purpose+(r.csOrder?' · 주문 '+r.csOrder:'')+(r.batch?' · '+r.batch.title:'')+(tk?' · '+tk:''),by:me(),uploadedAt:0,src:r.cs?'cs:'+r.cs.id:'req:'+r.id}});
-        fan[P+'prog/'+u]='sent';if(tk)fan[P+'trk/'+u]=tk;fan[P+'ledger/'+u]=ids;cnt+=ids.length}
+        fan[P+'prog/'+u]='sent';if(tk)fan[P+'trk/'+u]=tk;fan[P+'ledger/'+u]=ids;fan[P+'ledgerDay/'+u]=date;cnt+=ids.length}
       if(Array.isArray(r.ledger))fan[P+'ledgerOld']=r.ledger;
       const done=unitsOf(r).every(u=>units.includes(u)||prog(r,u)==='sent');
       const allTrk=[...new Set(Object.values(trk).filter(Boolean))].join(', ');
@@ -1847,19 +1876,26 @@ const SLACK = (() => {
       let rows;try{rows=SHIP.parseCjResult(SHIP.readSheet(await file.arrayBuffer()))}catch(err){return sMsg('파일을 읽지 못했어요.',true)}
       if(!rows)return sMsg('CJ 결과 파일(운송장번호 칸이 있는 파일)이 아니에요.',true);
       const cand=reqs.filter(r=>viaCj(r)&&(r.status==='file'||r.status==='req'));
-      const byNo=new Map(cand.map(r=>[r.no,r]));const got=new Map();let miss=0;
+      const byNo=new Map(cand.map(r=>[r.no,r]));const got=new Map();let miss=0;const amb=new Set();
       const add=(r,units,tk)=>{if(!got.has(r.id))got.set(r.id,{r,m:{}});const g=got.get(r.id);units.forEach(u=>{(g.m[u]=g.m[u]||new Set()).add(tk)})};
       for(const x of rows){let hit=null;
         for(const k of x.key){const m=/^(R\d{4}-[A-Z0-9]{4})(?:-([123])([MHPK])?)?(?:-B\d+)?$/.exec(k);if(m&&byNo.has(m[1])){hit={r:byNo.get(m[1]),site:m[2]?m[2]+'창고':'',brand:m[3]?LB[m[3]]:''};break}}
         if(!hit&&x.name){const m=cand.filter(c=>c.name===x.name&&(!x.zip||!c.zip||c.zip===x.zip));if(m.length===1)hit={r:m[0],site:''}}
         if(!hit){miss++;continue}
-        const us=openUnits(hit.r).filter(u=>(!hit.site||siteU(u)===hit.site)&&(!hit.brand||brandU(u)===hit.brand));add(hit.r,us,x.tracking)}
+        let us=openUnits(hit.r).filter(u=>(!hit.site||siteU(u)===hit.site)&&(!hit.brand||brandU(u)===hit.brand));
+        /* 결과 줄에 창고·브랜드 표시가 없을 때(이름으로 짝지음 등) 여러 창고 요청이면 아무 데나 발송 처리하지 않음:
+           송장 파일을 받은 창고 → 이 PC 창고 순으로 좁히고, 그래도 둘 이상이면 건너뜀 */
+        if((!hit.site||!hit.brand)&&us.length>1){const f=us.filter(u=>prog(hit.r,u)==='file');if(f.length)us=f;
+          if(us.length>1&&myWh()){const w=us.filter(u=>siteU(u)===myWh());if(w.length)us=w}
+          if(us.length>1){amb.add(hit.r.no);continue}}
+        if(!us.length)continue;add(hit.r,us,x.tracking)}
+      if(!got.size&&amb.size)return sMsg('어느 창고 송장인지 알 수 없어 건너뛰었어요: '+[...amb].join(', ')+' — 이 PC 창고를 정하고 다시 올려주세요.',true);
       if(!got.size)return sMsg('짝지을 요청을 찾지 못했어요. ('+rows.length+'줄 중 0줄) 이 프로그램에서 받은 CJ 등록 파일로 출력한 결과인지 확인해주세요.',true);
       const fan={},date=today();let nled=0,nreq=0,noSite=0,part=0;const notes=[];
       for(const {r,m} of got.values()){if(needSite(r)){noSite++;continue}const us=Object.keys(m);if(!us.length)continue;
         const tb={};us.forEach(u=>tb[u]=[...m[u]].join(', '));nled+=sentFan(r,us,tb,r.method==='bulk'?{bulk:Object.assign({info:''},r.bulk||{},{how:'택배'})}:{},fan,date);nreq++;
         const dn=unitsOf(r).every(u=>us.includes(u)||prog(r,u)==='sent');if(!dn)part++;notes.push([r,dn,fan['requests/'+r.id+'/tracking']||''])}
-      try{await update(ref(fdb,ROOT),fan);notes.forEach(([r,dn,tk])=>SLACK.sent(r,dn,tk));sMsg('송장번호 '+nreq+'건을 짝지어 발송 처리했어요. 기록부 출고 '+nled+'건 추가.'+(part?' 다른 창고·브랜드 송장이 아직 남은 요청 '+part+'건.':'')+(miss?' 짝을 못 찾은 줄 '+miss+'개.':'')+(noSite?' 창고가 정해지지 않은 요청 '+noSite+'건은 건너뛰었어요.':''));if($('day').value!==date){$('day').value=date;listenDay()}}
+      try{await update(ref(fdb,ROOT),fan);notes.forEach(([r,dn,tk])=>SLACK.sent(r,dn,tk));sMsg('송장번호 '+nreq+'건을 짝지어 발송 처리했어요. 기록부 출고 '+nled+'건 추가.'+(part?' 다른 창고·브랜드 송장이 아직 남은 요청 '+part+'건.':'')+(miss?' 짝을 못 찾은 줄 '+miss+'개.':'')+(noSite?' 창고가 정해지지 않은 요청 '+noSite+'건은 건너뛰었어요.':'')+(amb.size?' 어느 창고 송장인지 알 수 없어 건너뛴 요청: '+[...amb].join(', ')+' — 그 창고 PC에서 올리거나, 요청을 열어 송장번호를 직접 넣어주세요.':''),amb.size>0);if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(err){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 올려주세요.',true)}}
     // 검수 사진 (줄여서 저장)
     function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{try{const M=1280;let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,M/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))}catch(e){URL.revokeObjectURL(u);rej(e)}};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};img.src=u})}
