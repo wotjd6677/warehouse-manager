@@ -1970,7 +1970,7 @@ const SLACK = (() => {
       const byNo=new Map(cand.map(r=>[r.no,r]));const got=new Map();let miss=0;const amb=new Set();
       const add=(r,units,tk)=>{if(!got.has(r.id))got.set(r.id,{r,m:{}});const g=got.get(r.id);units.forEach(u=>{(g.m[u]=g.m[u]||new Set()).add(tk)})};
       for(const x of rows){let hit=null;
-        for(const k of x.key){const m=/^(R\d{4}-[A-Z0-9]{4})(?:-([123])([MHPK])?)?(?:-B\d+)?$/.exec(k);if(m&&byNo.has(m[1])){hit={r:byNo.get(m[1]),site:m[2]?m[2]+'창고':'',brand:m[3]?LB[m[3]]:''};break}}
+        for(const k of x.key){const m=/^(R\d{4}-[A-Z0-9]{4})(?:-([123])([MHPK])?)?(?:-|$)/.exec(String(k).replace(/\s+/g,'').toUpperCase());  /* 뒤가 잘려 와도(예: -1M-B) 앞부분으로 짝지음 */if(m&&byNo.has(m[1])){hit={r:byNo.get(m[1]),site:m[2]?m[2]+'창고':'',brand:m[3]?LB[m[3]]:''};break}}
         /* 번호로 못 찾으면 받는 분 이름으로 — 송장을 나눌 때 이름 뒤에 붙인 숫자(홍길동1, 홍길동 2, 홍길동-3)는 떼고 비교 */
         if(!hit&&x.name){const nx=bareName(x.name);const m=cand.filter(c=>bareName(c.name)===nx&&(!x.zip||!c.zip||c.zip===x.zip));if(m.length===1)hit={r:m[0],site:''}}
         if(!hit){miss++;continue}
