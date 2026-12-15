@@ -216,6 +216,7 @@ body:not([data-view=flat]) .sub.hint{display:none}
 @media(max-width:700px){.vtabs button{padding:6px 10px}}
 #oosCard:not([hidden])+#oosNeed,body[data-view=flat] #oosNeed{display:none!important}
 .ordbox{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0 12px;background:var(--soft)}.ordbox p{margin:4px 0 8px}.csord:empty{display:none}.csord{background:#eef6ff;border-radius:6px;padding:6px 8px;color:var(--ink)}
+.csord{white-space:pre-line}
 
 </style></head><body><div class="wrap">
   <header>
@@ -1164,7 +1165,7 @@ const SLACK = (() => {
       const onos=[...new Set(r.lines.map(l=>l.ono))],mall=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ');
       let added=0;if(!csL.issue.length){r.lines.forEach(l=>{if(!l.p)return;const f=csL.issue.find(x=>x.code===l.code);if(f)f.qty+=l.qty;else csL.issue.push({code:l.code,label:l.label,qty:l.qty,site:siteFor(l.p)});added++});csAutoBrand();renderCs();updateAdd()}
       if(!$('csOrder').value.trim())$('csOrder').value=onos.join(', ');
-      m.textContent='주문 내용'+(mall?' ('+mall+')':'')+': '+ordText(r.lines)+(added?' — 사고 상품에 넣었어요. 실제 사고 상품만 남기고 빼주세요.':'');
+      m.textContent='주문 내용'+(mall?' ('+mall+')':'')+(added?' — 아래 ② 사고 상품에 넣었어요. 실제 사고 상품만 남기고 빼주세요.':'')+'\n'+r.lines.map(l=>'· '+l.label+' × '+l.qty).join('\n');
       csPickLookup()},300)}
   $('csTrk').addEventListener('input',csOrdLookup);
   $('csPicker').addEventListener('input',()=>{$('csPicker').dataset.src='';$('csPicker').dataset.auto='';[...$('csPickHits').children].forEach(x=>x.classList.remove('on'))});
