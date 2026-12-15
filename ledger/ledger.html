@@ -199,7 +199,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .vtabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .vtabs button:focus-visible{outline:2px solid var(--accent,#2b5bd7);outline-offset:2px}
 body[data-view=flat] .vtabs{display:none}
-body[data-view=led] .v:not(.v-led),body[data-view=cs] .v:not(.v-cs),body[data-view=ship] .v:not(.v-ship),body[data-view=oos] .v:not(.v-oos),body[data-view=set] .v:not(.v-set){display:none!important}
+body[data-view=led] .v:not(.v-led),body[data-view=cs] .v:not(.v-cs),body[data-view=ship] .v:not(.v-ship),body[data-view=oos] .v:not(.v-oos),body[data-view=set] .v:not(.v-set),body[data-view=so] .v:not(.v-so){display:none!important}
 body[data-view=cs] .only-led,body[data-view=led] .only-cs{display:none!important}
 body[data-view=cs] #kindSeg{display:none}
 body[data-view=led] #kCs{display:none}body[data-view=led] #kindSeg{grid-template-columns:repeat(3,1fr)}
@@ -341,6 +341,7 @@ body:not([data-view=flat]) .sub.hint{display:none}
 
   <section class="card v v-so" id="soCard" aria-labelledby="soH">
     <div class="wonhead"><h2 id="soH">품절현황 · 입고예정</h2><span class="sub" id="soCnt"></span></div>
+    <div class="uploads"><label class="btn" for="soFile" title="소싱팀이 쓰던 품절현황 엑셀('품절' 시트)을 그대로 올리면 한 번에 맞춰져요">품절현황 엑셀 올리기</label><input id="soFile" type="file" accept=".xlsx,.xls" hidden><span class="sub">쓰던 품절현황 엑셀을 그대로 올리면 돼요 · 한 개씩은 아래에서 등록</span></div>
     <p class="sub">소싱팀이 품절 상품과 입고예정일을 여기서 바로 등록·수정·삭제해요. 바뀐 입고일은 CS 처리·미출고(품절)에 바로 보여요. 이전 예정일도 남아서 변동을 확인할 수 있어요.</p>
     <div class="soadd">
       <div class="cspick"><input id="soQ" type="search" autocomplete="off" placeholder="품절 상품 검색 (상품명·옵션별칭·코드)" aria-label="품절 상품 검색"><ul class="results" id="soR" role="listbox"></ul></div>
@@ -352,7 +353,7 @@ body:not([data-view=flat]) .sub.hint{display:none}
         <button class="btn" id="soAdd" type="button" disabled>등록 · 저장</button></div>
     </div>
     <div class="uploads"><input id="soFind" type="search" placeholder="품절현황에서 찾기" style="width:220px" aria-label="품절현황 찾기">
-      <label class="btn ghost small" for="soFile" title="소싱팀이 쓰던 품절현황 엑셀('품절' 시트)을 올리면 한 번에 맞춰져요">품절현황 엑셀 올리기</label><input id="soFile" type="file" accept=".xlsx,.xls" hidden></div>
+</div>
     <div class="msg" id="soMsg"></div>
     <div class="tablewrap"><table class="ptable sot"><thead><tr><th>상품</th><th>입고예정</th><th class="num">예약출고</th><th>특이사항</th><th>품절일</th><th>수정</th><th></th></tr></thead><tbody id="soBody"></tbody></table></div>
   </section>
