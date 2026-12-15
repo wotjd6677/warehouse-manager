@@ -215,6 +215,7 @@ body:not([data-view=flat]) header>div:first-child>.sub{display:none}
 body:not([data-view=flat]) .sub.hint{display:none}
 @media(max-width:700px){.vtabs button{padding:6px 10px}}
 #oosCard:not([hidden])+#oosNeed,body[data-view=flat] #oosNeed{display:none!important}
+.ordbox{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0 12px;background:var(--soft)}.ordbox p{margin:4px 0 8px}.csord:empty{display:none}.csord{background:#eef6ff;border-radius:6px;padding:6px 8px;color:var(--ink)}
 
 </style></head><body><div class="wrap">
   <header>
@@ -322,6 +323,11 @@ body:not([data-view=flat]) .sub.hint{display:none}
 
   <section class="card v v-set" id="setCard" aria-labelledby="setH">
     <h2 id="setH">설정</h2>
+    <div class="ordbox"><b>사방넷 주문 (송장 조회용)</b>
+      <p class="sub">사방넷 '재고 프로그램 기입용' 양식으로 받은 주문 엑셀을 올리면, CS 처리·미출고에서 송장번호만 넣어도 주문 상품이 떠요. 송장번호·주문번호·상품코드·수량·쇼핑몰만 저장하고 이름 등 다른 칸은 저장하지 않아요. 여러 파일을 한 번에 골라도 되고, 겹쳐 올려도 한 번만 저장돼요. 하루 한 번 전날분을 올려주세요.</p>
+      <div class="uploads"><label class="btn" for="ordFile">주문 엑셀 올리기</label><input id="ordFile" type="file" accept=".xlsx,.xls" multiple hidden><span class="msg" id="ordMsg"></span></div>
+      <div class="sub" id="ordInfo"></div>
+    </div>
     <p class="sub">평소에는 건드릴 일이 없는 것들이에요. 피킹 연동·Slack 설정은 출고 요청 칸에 로그인한 뒤 저장돼요.</p>
     <details class="settings" id="settings">
       <summary>설정: 매입처ID</summary>
@@ -402,7 +408,8 @@ body:not([data-view=flat]) .sub.hint{display:none}
             </label>
             <label for="csOrder">주문번호<input id="csOrder" type="text" autocomplete="off" placeholder="사방넷·쇼핑몰 주문번호"></label>
             <label for="csTrk">원래 송장번호 <small class="rhint">넣으면 피킹 담당자를 찾아줘요</small><input id="csTrk" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 6012 3456 7890"></label>
-            <div class="full cspickr"><span class="sub" id="csPickMsg"></span><span id="csPickHits"></span>
+  <div class="full sub csord" id="csOrdMsg" aria-live="polite"></div>
+          <div class="full cspickr"><span class="sub" id="csPickMsg"></span><span id="csPickHits"></span>
               <label for="csPicker" class="pkin">피킹 담당자<input id="csPicker" type="text" autocomplete="off" placeholder="자동으로 채워져요 · 직접 적어도 돼요"></label></div>
           </div>
 
@@ -1139,7 +1146,27 @@ const SLACK = (() => {
     if(!authUser){if(rule&&rule.greenOnly)return csPickApply({err:'(로그인하면 피킹 기록 시트에서도 찾아줘요)',hits:[]});box.replaceChildren();msg.textContent='로그인하면 피킹 기록 시트에서 담당자를 찾아줘요.';return}
     msg.textContent='피킹 담당자 찾는 중…';box.replaceChildren();const my=++pickSeq;
     pickTimer=setTimeout(async()=>{const r=await lookupPick(t);if(my!==pickSeq)return;r.searched=!r.err;csPickApply(r)},350)}
-  $('csTrk').addEventListener('input',csPickLookup);
+  // ===== 사방넷 주문 (송장 조회용): 송장번호 → 주문 상품. 이름·전화·주소는 저장하지 않음 =====
+  const ordKey=t=>String(t||'').replace(/\D/g,'');
+  async function ordLookup(t){t=ordKey(t);if(t.length<11)return null;
+    try{const sn=await get(ref(fdb,ROOT+'/ord/'+t));if(!sn.exists())return{t,lines:[]};
+      return{t,lines:Object.entries(sn.val()).map(([ono,v])=>{const[code,qty,mall]=String(v).split('|');const p=byCode.get(code);return{ono,code,qty:+qty||1,mall:mall||'',p,label:p?label(p):code}})}}
+    catch(e){return{t,err:true,lines:[]}}}
+  const ordText=L=>L.map(l=>l.label+' × '+l.qty).join(', ');
+  let ordSeq=0,ordLastT='',ordTimer=0;
+  function csOrdLookup(){clearTimeout(ordTimer);const t=ordKey($('csTrk').value),m=$('csOrdMsg');
+    if(t.length<11){m.textContent='';ordLastT='';return csPickLookup()}
+    if(t===ordLastT)return csPickLookup();
+    const my=++ordSeq;m.textContent='주문 찾는 중…';
+    ordTimer=setTimeout(async()=>{const r=await ordLookup(t);if(my!==ordSeq)return;ordLastT=t;
+      if(!r||r.err){m.textContent=authUser?'주문 정보를 불러오지 못했어요.':'로그인하면 송장번호로 주문 상품을 찾아줘요.';return csPickLookup()}
+      if(!r.lines.length){m.textContent='올린 사방넷 주문에 없는 송장이에요 (아직 안 올렸거나 기간 밖). 상품은 직접 골라주세요.';return csPickLookup()}
+      const onos=[...new Set(r.lines.map(l=>l.ono))],mall=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ');
+      let added=0;if(!csL.issue.length){r.lines.forEach(l=>{if(!l.p)return;const f=csL.issue.find(x=>x.code===l.code);if(f)f.qty+=l.qty;else csL.issue.push({code:l.code,label:l.label,qty:l.qty,site:siteFor(l.p)});added++});csAutoBrand();renderCs();updateAdd()}
+      if(!$('csOrder').value.trim())$('csOrder').value=onos.join(', ');
+      m.textContent='주문 내용'+(mall?' ('+mall+')':'')+': '+ordText(r.lines)+(added?' — 사고 상품에 넣었어요. 실제 사고 상품만 남기고 빼주세요.':'');
+      csPickLookup()},300)}
+  $('csTrk').addEventListener('input',csOrdLookup);
   $('csPicker').addEventListener('input',()=>{$('csPicker').dataset.src='';$('csPicker').dataset.auto='';[...$('csPickHits').children].forEach(x=>x.classList.remove('on'))});
   const PART_T=new Set(['구성품 누락','불량','파손']);
   // 실란트 누락: 사고 상품은 기록만, 실제로 나가는 건 실란트픽스 (사방넷 100107-0001) — 실란트 재고에서 차감
@@ -2043,8 +2070,9 @@ const SLACK = (() => {
   $('oosScan').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;e.preventDefault();const t=$('oosScan').value.replace(/\D/g,'');$('oosScan').value='';if(t.length<10)return oosMsg('송장번호가 짧아요 (10자리 이상).',true);
     const ex=oosAll.find(x=>x.trk===t);
     if(ex){oosTab='all';oosView='list';$('oosQ').value=t;renderOos();return oosMsg('이미 등록된 송장이에요: '+t+' · '+(ex.wh||'')+' · '+oosStText(ex)+(ex.item?' · '+ex.item:''))}
-    const wh=$('oosWh').value||'1창고',id=oosId(t),item=$('oosScanItem').value.trim();$('oosScanItem').value='';
-    try{await update(ref(fdb,ROOT),{['oos/'+id]:{id,trk:t,wh,day:today(),at:Date.now(),by:byName(),src:'scan',status:'wait',item,name:'',phone:'',platform:''}});
+    const wh=$('oosWh').value||'1창고',id=oosId(t);let item=$('oosScanItem').value.trim(),orderNo='',platform='';$('oosScanItem').value='';
+    if(!item){const r=await ordLookup(t);if(r&&r.lines.length){item=ordText(r.lines);orderNo=[...new Set(r.lines.map(l=>l.ono))].join(', ');platform=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}}
+    try{await update(ref(fdb,ROOT),{['oos/'+id]:{id,trk:t,wh,day:today(),at:Date.now(),by:byName(),src:'scan',status:'wait',item,orderNo,name:'',phone:'',platform}});
       oosMsg(t+' → '+wh+' 미출고(품절)로 등록했어요.'+(item?' ('+item+')':' 품명이 필요하면 다음엔 찍기 전에 옆 품명 칸에 적어주세요.'));$('oosScan').focus()}
     catch(err){oosMsg('저장하지 못했어요. 로그인 상태를 확인해주세요.',true)}});
   // 미출고 엑셀: 머리줄에 '송장번호'와 '품명'(또는 상품)이 있는 시트
@@ -2083,8 +2111,31 @@ const SLACK = (() => {
    $('shipLBtn').onclick=go;$('shipPw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)go()});
    $('shipOut').onclick=()=>{signOut(auth).then(()=>location.reload())};}
 
+  // 사방넷 주문 엑셀 올리기 — 송장번호·주문번호·상품코드·수량·쇼핑몰만 읽고 나머지 칸(이름 등)은 읽지도 저장하지도 않음
+  {const msg=(t,e)=>{$('ordMsg').className='msg'+(e?' err':'');$('ordMsg').textContent=t};
+   async function ordInfo(){if(!authUser){$('ordInfo').textContent='로그인하면 올린 내역이 보여요.';return}
+     try{const sn=await get(ref(fdb,ROOT+'/ordMeta'));const L=Object.values(sn.val()||{}).sort((a,b)=>b.at-a.at);
+       $('ordInfo').textContent=L.length?'최근 올림: '+L.slice(0,5).map(x=>x.name+' ('+new Date(x.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · 송장 '+x.trks.toLocaleString()+'개)').join(' / ')+' — 전체 '+L.length+'개 파일':'아직 올린 주문이 없어요.'}catch(e){$('ordInfo').textContent=''}}
+   $('ordFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;if(!authUser)return msg('먼저 로그인해주세요 (출고 요청 탭).',true);
+     let tot=0,totT=0;
+     for(const[k,f]of files.entries()){msg('('+(k+1)+'/'+files.length+') '+f.name+' 읽는 중… 큰 파일은 몇십 초 걸려요.');await new Promise(r=>setTimeout(r,30));
+       let aoa;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array',dense:true});aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}catch(err){msg(f.name+' 파일을 읽지 못했어요.',true);continue}
+       const H=(aoa[0]||[]).map(x=>String(x).replace(/\s+/g,''));const ix=n=>H.findIndex(h=>h===n||h.startsWith(n));
+       const c={t:ix('송장번호'),o:ix('주문번호(사방넷)'),code:ix('상품코드(사방넷)'),q:ix('수량'),m:ix('쇼핑몰명')};
+       if(c.t<0||c.o<0||c.code<0){msg(f.name+': 송장번호·주문번호(사방넷)·상품코드(사방넷) 칸을 찾지 못했어요. 재고 프로그램 기입용 양식으로 받아주세요.',true);continue}
+       const fan={},tk=new Set(),day=SHIP.ymd(new Date()).replace(/-/g,'');let n=0;
+       for(let r=1;r<aoa.length;r++){const R=aoa[r];const t=ordKey(R[c.t]);const code=String(R[c.code]||'').trim();let o=R[c.o];if(!t||t.length<11||!code||o===''||o==null)continue;
+         o=typeof o==='number'?String(Math.round(o)):String(o).replace(/[.#$\[\]\/]/g,'').trim();const q=Math.max(1,Math.round(+R[c.q]||1));const m=c.m>=0?String(R[c.m]||'').replace(/\|/g,' ').trim():'';
+         fan['ord/'+t+'/'+o]=code+'|'+q+'|'+m+'|'+day;tk.add(t);n++}
+       const keys=Object.keys(fan);
+       try{for(let a=0;a<keys.length;a+=4000){const part={};keys.slice(a,a+4000).forEach(k=>part[k]=fan[k]);await update(ref(fdb,ROOT),part);msg('('+(k+1)+'/'+files.length+') '+f.name+' 저장 중… '+Math.min(a+4000,keys.length).toLocaleString()+' / '+keys.length.toLocaleString())}
+         const fid='f'+Date.now();await set(ref(fdb,ROOT+'/ordMeta/'+fid),{name:f.name,at:Date.now(),by:byName()||'',rows:n,trks:tk.size});tot+=n;totT+=tk.size}
+       catch(err){msg(f.name+' 저장하지 못했어요. 로그인·인터넷을 확인해주세요.',true);return}}
+     msg('다 올렸어요: 주문 줄 '+tot.toLocaleString()+'개 · 송장 '+totT.toLocaleString()+'개. 이제 CS 처리·미출고에서 송장번호를 넣으면 상품이 떠요.');ordInfo()};
+   onAuthStateChanged(auth,()=>setTimeout(ordInfo,300));}
+
   // ===== 화면 나누기: 역할(전체·CS·창고)과 탭 — 한 번에 한 화면만 보여줌. '예전처럼'을 고르면 모두 펼침 =====
-  {const VIEWS={all:['led','cs','ship','oos','set'],cs:['cs','led','oos','ship'],wh:['ship','oos','led']};
+  {const VIEWS={all:['led','cs','ship','oos','set'],cs:['cs','led','oos','ship','set'],wh:['ship','oos','led','set']};
    const role=$('vRole'),tabs=[...document.querySelectorAll('#vnav [data-v]')];
    const fire=(id,v)=>{const e=$(id);if(e.value===v)return;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
    function setView(v,keep){document.body.dataset.view=v;tabs.forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));if(!keep)LS.set('ledger-view',v);
