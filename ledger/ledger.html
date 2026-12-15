@@ -319,6 +319,7 @@ body:not([data-view=flat]) .sub.hint{display:none}
       <div class="seg scope" id="oosWhF" role="group" aria-label="창고" style="grid-template-columns:repeat(4,auto)"><button type="button" data-w="" aria-pressed="true">전체 창고</button><button type="button" data-w="1창고" aria-pressed="false">1창고</button><button type="button" data-w="2창고" aria-pressed="false">2창고</button><button type="button" data-w="3창고" aria-pressed="false">3창고</button></div>
       <div class="seg k3 scope" id="oosView" role="group" aria-label="보기"><button type="button" data-v="list" aria-pressed="true">송장별</button><button type="button" data-v="item" aria-pressed="false">제품별</button><button type="button" data-v="day" aria-pressed="false">일자별</button></div>
       <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
+      <select id="oosDaySel" style="width:auto" aria-label="날짜 고르기" title="송장별·제품별 모두 이 날짜만 보여요"></select>
       <button class="row-del" id="oosDayX" type="button" hidden></button>
       <button class="btn ghost small" id="oosRefill" type="button" title="품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾기">주문 다시 찾기</button>
       <button class="btn small" id="oosSms" type="button" title="지금 보이는 미출고 중 번호가 있고 아직 문자 안 보낸 건">알리고용 번호 복사</button>
@@ -2076,6 +2077,8 @@ const SLACK = (() => {
     document.querySelectorAll('#oosWhF button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===oosWhSel);const n=w.filter(x=>!b.dataset.w||x.wh===b.dataset.w).length;b.textContent=(b.dataset.w||'전체 창고')+(n?' ('+n+')':'')});
     document.querySelectorAll('#oosView button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===oosView));
     $('oosDayX').hidden=!oosDay;$('oosDayX').textContent='날짜 '+(oosDay?md(oosDay):'')+' × (전체 날짜 보기)';
+    {const sel=$('oosDaySel');const base=oosAll.filter(x=>(oosTab==='all'||(oosTab==='wait'?x.status==='wait':x.status!=='wait'))&&(!oosWhSel||x.wh===oosWhSel));const c={};base.forEach(x=>{c[x.day]=(c[x.day]||0)+1});
+     const days=Object.keys(c).sort().reverse();if(oosDay&&!c[oosDay])days.unshift(oosDay);sel.replaceChildren(el('option',{value:'',text:'전체 날짜'}),...days.map(d=>el('option',{value:d,text:md(d)+' ('+(c[d]||0)+'건)'})));sel.value=oosDay||''}
     const rows=oosShown();
     $('oosGWrap').hidden=oosView==='list';$('oosLWrap').hidden=oosView!=='list';
     if(oosView!=='list'){oosGroups(rows);return}
@@ -2182,6 +2185,7 @@ const SLACK = (() => {
   $('oosQ').addEventListener('input',renderOos);
   document.querySelectorAll('#oosView button').forEach(b=>b.onclick=()=>{oosView=b.dataset.v;renderOos()});
   $('oosDayX').onclick=()=>{oosDay='';renderOos()};
+  $('oosDaySel').onchange=()=>{oosDay=$('oosDaySel').value;renderOos()};
   // 알리고 붙여넣기용: '번호,이름' 한 줄에 하나 (지금 보이는 미출고 중 문자 안 보낸 것, 같은 번호는 한 번)
   $('oosSms').onclick=async()=>{const L=oosShown().filter(x=>x.status==='wait'&&x.phone&&!x.smsAt);if(!L.length)return oosMsg('문자 보낼 건이 없어요 (번호가 있고 아직 안 보낸 미출고 건만 담겨요).',true);
     const lines=smsLines(L);await copyText(lines.join('\n'));
