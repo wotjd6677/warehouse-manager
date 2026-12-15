@@ -687,7 +687,9 @@ const SHIP = (() => {
     const out = [];
     for (const r of aoa.slice(hi + 1)) {
       const t = String(r[c.t] || '').trim(); if (!t) continue;
-      out.push({ tracking: t, key: [c.e5 >= 0 ? r[c.e5] : '', c.ord >= 0 ? r[c.ord] : ''].map(x => String(x || '').trim()).filter(Boolean), name: c.name >= 0 ? String(r[c.name] || '').trim() : '', zip: c.zip >= 0 ? String(r[c.zip] || '').trim() : '', status: c.st >= 0 ? String(r[c.st] || '').trim() : '' });
+      /* 우리 주문번호(R1215-XXXX…)는 계정마다 기타4·기타5·고객주문번호 등 다른 칸으로 돌아옴 → 줄 전체에서 찾음 */
+      const keys = [c.e5 >= 0 ? r[c.e5] : '', c.ord >= 0 ? r[c.ord] : ''].concat(r.filter(v => /^\s*R\d{4}-[A-Z0-9]{4}/i.test(String(v || '')))).map(x => String(x || '').trim()).filter(Boolean);
+      out.push({ tracking: t, key: [...new Set(keys)], name: c.name >= 0 ? String(r[c.name] || '').trim() : '', zip: c.zip >= 0 ? String(r[c.zip] || '').trim() : '', status: c.st >= 0 ? String(r[c.st] || '').trim() : '' });
     }
     return out;
   }
@@ -2084,11 +2086,11 @@ const SLACK = (() => {
     rows.flatMap(x=>byItem?oosProds(x).map(k=>[k,x]):[[x.day,x]]).forEach(([k,x])=>{if(!g.has(k))g.set(k,{k,n:0,wh:{},first:x.day,last:x.day,plat:{}});const o=g.get(k);o.n++;o.wh[x.wh||'?']=(o.wh[x.wh||'?']||0)+1;if(x.day<o.first)o.first=x.day;if(x.day>o.last)o.last=x.day;if(x.platform)o.plat[x.platform]=(o.plat[x.platform]||0)+1;(o.xs=o.xs||[]).push(x)});
     const list=[...g.values()].sort((a,b)=>byItem?b.n-a.n||a.k.localeCompare(b.k):b.k.localeCompare(a.k));
     const whs=['1창고','2창고','3창고'];
-    $('oosGHead').replaceChildren(el('tr',{},[el('th',{text:byItem?'품명':'등록일'}),el('th',{class:'num',text:'건수'}),...whs.map(w=>el('th',{class:'num',text:w})),el('th',{text:byItem?'기간':'플랫폼'}),...(byItem?[el('th',{text:'품절 문자'})]:[])]));
+    $('oosGHead').replaceChildren(el('tr',{},[el('th',{text:byItem?'품명':'등록일'}),el('th',{class:'num',text:'건수'}),...whs.map(w=>el('th',{class:'num',text:w})),el('th',{text:byItem?'기간':'제품 (누르면 제품별로)'}),...(byItem?[el('th',{text:'품절 문자'})]:[])]));
     const tb=$('oosGBody');tb.replaceChildren();
     if(!list.length){tb.appendChild(el('tr',{},[el('td',{colspan:'6',class:'empty',text:'해당하는 송장이 없어요.'})]));return}
     list.forEach(o=>{const tr=el('tr',{class:'pastrow'},[el('td',{text:byItem?o.k:md(o.k)}),el('td',{class:'num',text:String(o.n)}),...whs.map(w=>el('td',{class:'num',text:o.wh[w]?String(o.wh[w]):''})),
-      el('td',{class:'sub',text:byItem?(o.first===o.last?md(o.first):md(o.first)+' ~ '+md(o.last)):Object.entries(o.plat).sort((a,b)=>b[1]-a[1]).map(([p,n])=>p+' '+n).join(', ')})]);
+      el('td',{class:'sub',text:byItem?(o.first===o.last?md(o.first):md(o.first)+' ~ '+md(o.last)):(()=>{const c={};o.xs.forEach(x=>oosProds(x).forEach(k=>{c[k]=(c[k]||0)+1}));const e=Object.entries(c).sort((a,b)=>b[1]-a[1]);return e.slice(0,4).map(([k,n])=>custName(k)+' '+n).join(', ')+(e.length>4?' 외 '+(e.length-4)+'개 제품':'')})()})]);
       if(byItem){const td=el('td',{class:'acts'});const L=o.xs.filter(x=>x.status==='wait'&&x.phone&&!x.smsAt);const pick=o.k==='(품절 상품 선택 필요)';
         if(!pick&&L.length){const bn=el('button',{type:'button',class:'row-del',text:'번호 복사 '+smsLines(L).length+'명'}),bt=el('button',{type:'button',class:'row-del',text:'문구 복사'});
           bn.onclick=async e=>{e.stopPropagation();const ln=smsLines(L);await copyText(ln.join('\n'));const m=$('oosMsg');m.className='msg';m.textContent=custName(o.k)+' — '+ln.length+'명 번호를 복사했어요. 알리고 [전화번호입력]에 붙여넣고 [추가하기]. 보낸 뒤 ';smsMark(L,m)};
@@ -2098,7 +2100,7 @@ const SLACK = (() => {
           ts.onclick=e=>e.stopPropagation();ts.onchange=()=>{tplPick[o.k]=ts.value;try{localStorage.setItem('ledger-tplpick',JSON.stringify(tplPick))}catch(e){}};
           bt.onclick=async e=>{e.stopPropagation();const x=smsTpls[ts.value];if(!x)return oosMsg('아래 [품절 문자 문구]에 문구가 없어요.',true);const t=fillTpl(x.m,custName(o.k));await copyText(t);oosMsg(custName(o.k)+' — "'+x.t+'" 문구를 복사했어요. 알리고 내용 칸에 붙여넣고, 입고일 같은 남은 [  ] 칸은 직접 채워주세요. (문자분류: 단순 알림)')};
           td.append(ts,bn,bt)}else td.appendChild(el('span',{class:'sub',text:pick?'목록에서 품절 상품 고르기':(o.xs.some(x=>x.smsAt)?'보냄':'번호 없음')}));tr.appendChild(td)}
-      tr.onclick=()=>{if(byItem){$('oosQ').value=o.k}else{oosDay=o.k}oosView='list';renderOos()};tb.appendChild(tr)})}
+      tr.title=byItem?'이 제품 송장 목록 보기':'이 날짜를 제품별로 보기';tr.onclick=()=>{if(byItem){$('oosQ').value=o.k;oosView='list'}else{oosDay=o.k;oosView='item'}renderOos()};tb.appendChild(tr)})}
   async function oosSet(x,st,how){const fan={['oos/'+x.id+'/how']:how||null,['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
     try{await update(ref(fdb,ROOT),fan)}catch(e){oosMsg('저장하지 못했어요.',true)}}
   // 주문 다시 찾기: 품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾아 빈 칸만 채움
