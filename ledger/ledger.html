@@ -191,13 +191,38 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .sealq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-weight:600}.sealq .qin{width:70px}
 .reqedit{margin:8px 0}.reqedit summary{cursor:pointer;color:var(--accent,#2b5bd7);font-weight:600}
 
+/* ===== 화면 나누기 (역할·탭) ===== */
+.vnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px;position:sticky;top:0;z-index:20;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line)}
+.vrole{flex-direction:row;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.vrole select{width:auto;padding:4px 6px}
+.vtabs{display:flex;flex-wrap:wrap;gap:4px}
+.vtabs button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:18px;padding:6px 14px;font:inherit;font-weight:600;cursor:pointer}
+.vtabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.vtabs button:focus-visible{outline:2px solid var(--accent,#2b5bd7);outline-offset:2px}
+body[data-view=flat] .vtabs{display:none}
+body[data-view=led] .v:not(.v-led),body[data-view=cs] .v:not(.v-cs),body[data-view=ship] .v:not(.v-ship),body[data-view=oos] .v:not(.v-oos),body[data-view=set] .v:not(.v-set){display:none!important}
+body[data-view=cs] .only-led,body[data-view=led] .only-cs{display:none!important}
+body[data-view=cs] #kindSeg{display:none}
+body[data-view=led] #kCs{display:none}body[data-view=led] #kindSeg{grid-template-columns:repeat(3,1fr)}
+/* 이 PC 창고만 */
+body:not([data-view=flat]):not(.showwh)[data-mywh="1"] :is(#cjDl2,#cjDl3,#cjDl,#cjRe2,#cjRe3),
+body:not([data-view=flat]):not(.showwh)[data-mywh="2"] :is(#cjDl1,#cjDl3,#cjDl,#cjRe1,#cjRe3),
+body:not([data-view=flat]):not(.showwh)[data-mywh="3"] :is(#cjDl1,#cjDl2,#cjDl,#cjRe1,#cjRe2){display:none!important}
+/* 탭 화면에서는 촘촘하게 + 긴 안내는 숨기고 ?에 마우스 올리면 */
+body:not([data-view=flat]) .card{padding:12px}
+body:not([data-view=flat]) td{padding:5px 7px}
+body:not([data-view=flat]) header{margin-bottom:8px}
+body:not([data-view=flat]) header>div:first-child>.sub{display:none}
+body:not([data-view=flat]) .sub.hint{display:none}
+@media(max-width:700px){.vtabs button{padding:6px 10px}}
+#oosCard:not([hidden])+#oosNeed,body[data-view=flat] #oosNeed{display:none!important}
+
 </style></head><body><div class="wrap">
   <header>
     <div>
       <h1>재고 입출고 기록부</h1>
       <div class="sub">사방넷에 수동으로 입·출고하는 건을 사유와 함께 남기고, 대량입력 파일을 만듭니다.</div>
     </div>
-    <div class="prodbox">
+    <div class="prodbox v v-led v-set">
       <div class="sub" id="prodInfo">상품 목록 불러오는 중</div>
       <label class="btn ghost" for="prodFile" title="사방넷 [상품관리 &gt; 사방넷단품대량수정]에서 받은 엑셀을 고르세요">상품 목록 최신화</label>
       <input id="prodFile" type="file" accept=".xlsx,.xls" hidden>
@@ -205,9 +230,19 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     </div>
   </header>
 
+  <nav class="vnav" id="vnav" aria-label="화면 고르기">
+    <label class="vrole" for="vRole">내 역할<select id="vRole"><option value="all">전체 (물류팀장)</option><option value="cs">CS파트</option><option value="wh">창고</option><option value="flat">예전처럼 한 화면에 모두</option></select></label>
+    <div class="vtabs" role="tablist">
+      <button type="button" role="tab" data-v="cs">CS 처리</button>
+      <button type="button" role="tab" data-v="ship">출고 요청 <span class="vbadge" id="vbShip" hidden></span></button>
+      <button type="button" role="tab" data-v="oos">미출고(품절) <span class="vbadge" id="vbOos" hidden></span></button>
+      <button type="button" role="tab" data-v="led">입출고 기록</button>
+      <button type="button" role="tab" data-v="set">설정</button>
+    </div>
+  </nav>
   <div id="banner" class="banner" hidden></div>
 
-  <section class="card won" id="wonPanel" hidden aria-labelledby="wonH">
+  <section class="card won v v-led" id="wonPanel" hidden aria-labelledby="wonH">
     <div class="wonhead"><h2 id="wonH">원룸 주문서 확인</h2><span class="sub" id="wonSum"></span></div>
     <div class="uploads"><label for="wonAllWh" style="flex-direction:row;align-items:center;gap:6px">공용 상품 창고 한 번에 지정
       <select id="wonAllWh" style="width:auto"><option value="">선택</option><option>1창고</option><option>2창고</option></select></label>
@@ -217,7 +252,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     <div class="uploads" style="margin-top:10px"><button class="btn out" id="wonGo" type="button">원룸 출고로 기록하기</button><button class="btn ghost" id="wonCancel" type="button">닫기</button><span class="msg" id="wonMsg"></span></div>
   </section>
 
-  <section class="card ship" id="shipCard" aria-labelledby="shipH">
+  <section class="card ship v v-ship" id="shipCard" aria-labelledby="shipH">
     <div class="wonhead"><h2 id="shipH">출고 요청 <a class="sub" href="request.html" target="_blank" rel="noopener">본사 요청 화면 열기 ↗</a></h2><span class="sub" id="shipCnt"></span></div>
     <div class="loginrow" id="shipLogin">
       <span class="sub">출고 요청·CS 택배 재발송에는 받는 사람 연락처·주소가 있어 로그인해야 해요. CS파트는 본사 계정으로 들어오면 돼요. 한 번 로그인하면 이 PC에서는 계속 유지돼요.</span>
@@ -229,13 +264,14 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
     <div id="shipMain" hidden>
     <div class="scoperow"><span class="sub"><b>받을 범위</b></span>
       <div class="seg k3 scope" id="cjScope" role="group" aria-label="받을 범위"><button type="button" data-s="all" aria-pressed="true">일반 출고</button><button type="button" data-s="urg" aria-pressed="false">급건만</button><button type="button" data-s="cs" aria-pressed="false">CS 재발송</button></div>
-      <span class="sub">일반 출고와 CS 재발송은 따로 뽑아요 · 오전 급건은 '급건만' (목록도 같이 걸러져요)</span></div>
+      <span class="sub hint">일반 출고와 CS 재발송은 따로 뽑아요 · 오전 급건은 '급건만'</span></div>
     <div class="uploads">
       <label class="sub mywh" for="myWh">이 PC 창고<select id="myWh" style="width:auto"><option value="">선택 안 함</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
       <button class="btn" id="cjDl1" type="button" disabled>1창고 CJ 등록 파일</button>
       <button class="btn" id="cjDl2" type="button" disabled>2창고 CJ 등록 파일</button>
       <button class="btn" id="cjDl3" type="button" disabled>3창고 CJ 등록 파일</button>
       <button class="btn ghost small" id="cjDl" type="button" disabled>전체 한 번에</button>
+      <button class="row-del" id="cjOthers" type="button" hidden>다른 창고 버튼 보기</button>
       <label class="btn ghost" for="cjRes" title="여러 개를 한 번에 골라도 돼요">CJ 결과 파일 올리기</label><input id="cjRes" type="file" accept=".xlsx,.xls" multiple hidden>
     </div>
     <div class="uploads" style="margin-top:-4px">
@@ -244,7 +280,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <button class="btn ghost small" id="cjRe3" type="button" hidden>3창고 다시 받기</button>
       <button class="row-del" id="cjNone" type="button">전부 체크 빼기</button>
       <button class="row-del" id="cjSkip" type="button" hidden></button>
-      <span class="sub">직접 고르려면 '전부 체크 빼기' 후 보낼 건만 체크하세요.</span>
+      <span class="sub hint">직접 고르려면 '전부 체크 빼기' 후 보낼 건만 체크하세요.</span>
     </div>
     <div class="tabs small" id="shipTabs" role="tablist"><button type="button" role="tab" data-t="todo">처리할 요청</button><button type="button" role="tab" data-t="file">송장 출력 중</button><button type="button" role="tab" data-t="sent">발송 완료</button><button type="button" role="tab" data-t="cancel">취소</button></div>
     <div class="csonly"><span class="sub" id="csPick"></span></div>
@@ -255,6 +291,46 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <input id="bcQ" type="search" placeholder="예: 세탁망, 소파커버 베이지, 1363" aria-label="바코드 상품 찾기">
       <div id="bcRes" class="bcres"></div><div id="bcList"></div>
       <button class="btn" id="bcGo" type="button" disabled>라벨 출력</button>
+    </details>
+    </div>
+    <div class="sub" style="margin-top:6px"><span id="shipWho"></span> <button type="button" class="row-del" id="shipOut" hidden>로그아웃</button></div>
+  </section>
+
+  <section class="card oos v v-oos" id="oosCard" hidden aria-labelledby="oosH">
+    <div class="wonhead"><h2 id="oosH">미출고(품절) 송장</h2><span class="sub" id="oosCnt"></span></div>
+    <div class="uploads">
+      <label class="btn" for="oosFile">창고 미출고 엑셀 올리기</label><input id="oosFile" type="file" accept=".xlsx,.xls" multiple hidden>
+      <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">파일 이름으로 자동</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
+      <input id="oosScan" type="search" inputmode="numeric" autocomplete="off" placeholder="송장 바코드 찍기 (품절 등록·확인)" style="width:230px" aria-label="송장 바코드 스캔">
+      <input id="oosScanItem" type="search" autocomplete="off" placeholder="품명 (선택)" style="width:160px" aria-label="스캔할 송장의 품명">
+      <span class="sub hint">2·3창고 담당자가 보내준 미출고 엑셀을 그대로 올리면 쌓여요(같은 송장은 한 번만). 1창고 품절은 송장 바코드를 찍으면 바로 등록돼요 (창고는 옆 선택값, 비우면 1창고). 이미 있는 송장이면 찾아서 보여줘요.</span>
+    </div>
+    <div class="scoperow">
+      <div class="seg k3 scope" id="oosTab" role="group" aria-label="상태"><button type="button" data-t="wait" aria-pressed="true">미출고</button><button type="button" data-t="done" aria-pressed="false">처리됨</button><button type="button" data-t="all" aria-pressed="false">전체</button></div>
+      <div class="seg scope" id="oosWhF" role="group" aria-label="창고" style="grid-template-columns:repeat(4,auto)"><button type="button" data-w="" aria-pressed="true">전체 창고</button><button type="button" data-w="1창고" aria-pressed="false">1창고</button><button type="button" data-w="2창고" aria-pressed="false">2창고</button><button type="button" data-w="3창고" aria-pressed="false">3창고</button></div>
+      <div class="seg k3 scope" id="oosView" role="group" aria-label="보기"><button type="button" data-v="list" aria-pressed="true">송장별</button><button type="button" data-v="item" aria-pressed="false">제품별</button><button type="button" data-v="day" aria-pressed="false">일자별</button></div>
+      <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
+      <button class="row-del" id="oosDayX" type="button" hidden></button>
+      <button class="btn ghost small" id="oosXls" type="button">지금 보이는 목록 엑셀로</button>
+    </div>
+    <div class="tablewrap" id="oosGWrap" hidden><table class="oosg"><thead id="oosGHead"></thead><tbody id="oosGBody"></tbody></table></div>
+    <div class="tablewrap" id="oosLWrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th></th></tr></thead><tbody id="oosBody"></tbody></table></div>
+    <div class="msg" id="oosMsg"></div>
+    <details class="settings" id="oosFilesW" hidden><summary>올린 파일 (잘못 올렸으면 여기서 통째로 지우기)</summary><div id="oosFiles"></div></details>
+  </section>
+  <p class="card v v-oos sub" id="oosNeed">미출고(품절) 송장은 받는 분 정보가 있어서, <b>출고 요청</b> 탭에서 로그인한 뒤에 보여요.</p>
+
+  <section class="card v v-set" id="setCard" aria-labelledby="setH">
+    <h2 id="setH">설정</h2>
+    <p class="sub">평소에는 건드릴 일이 없는 것들이에요. 피킹 연동·Slack 설정은 출고 요청 칸에 로그인한 뒤 저장돼요.</p>
+    <details class="settings" id="settings">
+      <summary>설정: 매입처ID</summary>
+      <div class="form">
+        <label class="full" for="vendor">사방넷 매입처ID (대량입력 파일 A열에 들어갑니다)
+          <input id="vendor" type="text" autocomplete="off">
+        </label>
+        <div class="full"><button class="btn ghost" id="vendorSave" type="button">저장</button> <span class="msg" id="vendorMsg"></span></div>
+      </div>
     </details>
     <details class="settings"><summary>피킹 기록 시트 연동 (원송장 → 피킹 담당자)</summary>
       <div class="form" style="margin-top:8px">
@@ -274,37 +350,12 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
         <p class="full sub">웹훅 주소는 로그인한 사람만 볼 수 있게 저장돼요. 한 채널로 다 받으려면 두 칸에 같은 주소를 넣으세요.</p>
       </div>
     </details>
-    </div>
-    <div class="sub" style="margin-top:6px"><span id="shipWho"></span> <button type="button" class="row-del" id="shipOut" hidden>로그아웃</button></div>
   </section>
 
-  <section class="card oos" id="oosCard" hidden aria-labelledby="oosH">
-    <div class="wonhead"><h2 id="oosH">미출고(품절) 송장</h2><span class="sub" id="oosCnt"></span></div>
-    <div class="uploads">
-      <label class="btn" for="oosFile">창고 미출고 엑셀 올리기</label><input id="oosFile" type="file" accept=".xlsx,.xls" multiple hidden>
-      <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">파일 이름으로 자동</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
-      <input id="oosScan" type="search" inputmode="numeric" autocomplete="off" placeholder="송장 바코드 찍기 (품절 등록·확인)" style="width:230px" aria-label="송장 바코드 스캔">
-      <input id="oosScanItem" type="search" autocomplete="off" placeholder="품명 (선택)" style="width:160px" aria-label="스캔할 송장의 품명">
-      <span class="sub">2·3창고 담당자가 보내준 미출고 엑셀을 그대로 올리면 쌓여요(같은 송장은 한 번만). 1창고 품절은 송장 바코드를 찍으면 바로 등록돼요 (창고는 옆 선택값, 비우면 1창고). 이미 있는 송장이면 찾아서 보여줘요.</span>
-    </div>
-    <div class="scoperow">
-      <div class="seg k3 scope" id="oosTab" role="group" aria-label="상태"><button type="button" data-t="wait" aria-pressed="true">미출고</button><button type="button" data-t="done" aria-pressed="false">처리됨</button><button type="button" data-t="all" aria-pressed="false">전체</button></div>
-      <div class="seg scope" id="oosWhF" role="group" aria-label="창고" style="grid-template-columns:repeat(4,auto)"><button type="button" data-w="" aria-pressed="true">전체 창고</button><button type="button" data-w="1창고" aria-pressed="false">1창고</button><button type="button" data-w="2창고" aria-pressed="false">2창고</button><button type="button" data-w="3창고" aria-pressed="false">3창고</button></div>
-      <div class="seg k3 scope" id="oosView" role="group" aria-label="보기"><button type="button" data-v="list" aria-pressed="true">송장별</button><button type="button" data-v="item" aria-pressed="false">제품별</button><button type="button" data-v="day" aria-pressed="false">일자별</button></div>
-      <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
-      <button class="row-del" id="oosDayX" type="button" hidden></button>
-      <button class="btn ghost small" id="oosXls" type="button">지금 보이는 목록 엑셀로</button>
-    </div>
-    <div class="tablewrap" id="oosGWrap" hidden><table class="oosg"><thead id="oosGHead"></thead><tbody id="oosGBody"></tbody></table></div>
-    <div class="tablewrap" id="oosLWrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th></th></tr></thead><tbody id="oosBody"></tbody></table></div>
-    <div class="msg" id="oosMsg"></div>
-    <details class="settings" id="oosFilesW" hidden><summary>올린 파일 (잘못 올렸으면 여기서 통째로 지우기)</summary><div id="oosFiles"></div></details>
-  </section>
-
-  <div class="grid">
+  <div class="grid v v-led v-cs">
     <section class="card" aria-labelledby="addH">
       <div class="addhead"><h2 id="addH">기록 추가</h2>
-        <label class="btn ghost small" for="wonFile">원룸 주문서 올리기</label>
+        <label class="btn ghost small only-led" for="wonFile">원룸 주문서 올리기</label>
         <input id="wonFile" type="file" accept=".xlsx,.xls" multiple hidden>
       </div>
       <div class="search">
@@ -317,7 +368,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 
       <div class="form">
         <div class="full">
-          <div class="seg k4" role="group" aria-label="구분">
+          <div class="seg k4" id="kindSeg" role="group" aria-label="구분">
             <button type="button" class="o" id="kOut" aria-pressed="true">출고 (재고 차감)</button>
             <button type="button" class="i" id="kIn" aria-pressed="false">입고 (재고 등록)</button>
             <button type="button" class="m" id="kMove" aria-pressed="false">이동 (창고 간)</button>
@@ -405,15 +456,6 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
         </div>
       </div>
 
-      <details class="settings" id="settings">
-        <summary>설정: 매입처ID</summary>
-        <div class="form">
-          <label class="full" for="vendor">사방넷 매입처ID (대량입력 파일 A열에 들어갑니다)
-            <input id="vendor" type="text" autocomplete="off">
-          </label>
-          <div class="full"><button class="btn ghost" id="vendorSave" type="button">저장</button> <span class="msg" id="vendorMsg"></span></div>
-        </div>
-      </details>
     </section>
 
     <section class="card" aria-labelledby="logH">
@@ -427,7 +469,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
         <label for="fReason">사유<select id="fReason"><option value="">전체</option></select></label>
         <label class="grow" for="fText">찾기<input id="fText" type="search" placeholder="상품명, 코드, 요청자, 메모"></label>
       </div>
-      <div class="uploads">
+      <div class="uploads only-led">
         <button class="btn out" id="dlOut1" type="button" disabled>1창고 출고 파일</button>
         <button class="btn out" id="dlOut2" type="button" disabled>2창고 출고 파일</button>
         <button class="btn in" id="dlIn1" type="button" disabled>1창고 입고 파일</button>
@@ -436,12 +478,14 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
         <button class="btn ghost" id="dlLog" type="button">이 날짜 기록 내보내기</button>
         <button class="btn ghost" id="dlLog14" type="button">최근 2주 기록 내보내기</button>
       </div>
-      <div class="uploads export">
+      <div class="uploads export only-led">
         <span class="sub">기간 지정:</span>
         <input id="from" type="date" aria-label="시작일" style="width:auto">
         <span class="sub">~</span>
         <input id="to" type="date" aria-label="종료일" style="width:auto">
         <button class="btn ghost" id="dlRange" type="button">기간 기록 내보내기</button>
+      </div>
+      <div class="uploads only-cs">
         <button class="btn ghost" id="csRep" type="button">이 날짜 CS 보고</button>
         <button class="btn ghost" id="csTrkDl" type="button" disabled title="CS 택배 재발송 건 중 송장이 나왔고 아직 안 받은 건 — 주문번호·송장번호 대량 등록용">CS 재발송 송장 파일</button>
         <button class="btn ghost small" id="csTrkUrg" type="button" disabled title="급건으로 등록한 재발송 건 중 송장 나온 것만">급건만</button>
@@ -479,7 +523,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
       <div class="tablewrap" id="pWrap" hidden>
         <table class="ptable"><thead><tr><th>날짜</th><th>구분</th><th>창고</th><th>사유</th><th>상품</th><th>수량</th><th>주문번호 · 송장 · 메모</th><th>입력자</th><th>상태</th></tr></thead><tbody id="pBody"></tbody></table>
       </div>
-      <div class="uploads">
+      <div class="uploads only-led">
         <span class="sub" id="dlNote">업로드 파일에는 업로드 전 건만 담겨요. 지난 날짜에 안 올린 건도 함께 담겨요. 받은 건은 목록에서 빠지고 기록으로 남아요(상태 '업로드 완료').</span>
       </div>
       <div class="late" id="lateNote" hidden></div>
@@ -2038,6 +2082,23 @@ const SLACK = (() => {
    $('shipAcct').value=LS.get('ledger-acct','logi')||'logi';$('shipEmail').hidden=$('shipAcct').value!=='other';$('shipAcct').onchange=()=>{$('shipEmail').hidden=$('shipAcct').value!=='other'};
    $('shipLBtn').onclick=go;$('shipPw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)go()});
    $('shipOut').onclick=()=>{signOut(auth).then(()=>location.reload())};}
+
+  // ===== 화면 나누기: 역할(전체·CS·창고)과 탭 — 한 번에 한 화면만 보여줌. '예전처럼'을 고르면 모두 펼침 =====
+  {const VIEWS={all:['led','cs','ship','oos','set'],cs:['cs','oos','ship'],wh:['ship','oos','led']};
+   const role=$('vRole'),tabs=[...document.querySelectorAll('#vnav [data-v]')];
+   const fire=(id,v)=>{const e=$(id);if(e.value===v)return;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
+   function setView(v,keep){document.body.dataset.view=v;tabs.forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));if(!keep)LS.set('ledger-view',v);
+     if(v==='cs'){if(kind!=='cs')setKind('cs');fire('fKind','cs')}
+     if(v==='led'){if(kind==='cs')setKind('out');if($('fKind').value==='cs')fire('fKind','')}
+     $('addH').textContent=v==='cs'?'CS 사고 처리':'기록 추가';$('logH').textContent=v==='cs'?'CS 기록 · 보고':'기록'}
+   function setRole(r){if(!VIEWS[r]&&r!=='flat')r='all';role.value=r;LS.set('ledger-role',r);document.body.dataset.role=r;
+     if(r==='flat'){document.body.dataset.view='flat';$('addH').textContent='기록 추가';$('logH').textContent='기록';return}
+     tabs.forEach(b=>{b.hidden=!VIEWS[r].includes(b.dataset.v)});const last=LS.get('ledger-view','');setView(VIEWS[r].includes(last)?last:VIEWS[r][0],true)}
+   tabs.forEach(b=>b.onclick=()=>setView(b.dataset.v));role.onchange=()=>setRole(role.value);
+   /* 이 PC 창고를 정하면 그 창고 버튼만 — 다른 창고는 '다른 창고 버튼 보기'로 */
+   const wh=()=>{const w=$('myWh').value;document.body.dataset.mywh=w?w[0]:'';$('cjOthers').hidden=!w;if(!w)document.body.classList.remove('showwh')};
+   $('myWh').addEventListener('change',wh);$('cjOthers').onclick=()=>{const on=document.body.classList.toggle('showwh');$('cjOthers').textContent=on?'다른 창고 버튼 숨기기':'다른 창고 버튼 보기'};
+   wh();setRole(LS.get('ledger-role','all'));}
 
 })();</script><style>@media print{#homeBtn{display:none!important}}</style><a id="homeBtn" href="../" title="프로그램 선택 화면으로" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:#111214;color:#fff;font:600 14px/1 Pretendard,'Malgun Gothic',sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.85">← 첫 화면</a>
 </body></html>

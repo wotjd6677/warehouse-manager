@@ -191,6 +191,31 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .sealq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-weight:600}.sealq .qin{width:70px}
 .reqedit{margin:8px 0}.reqedit summary{cursor:pointer;color:var(--accent,#2b5bd7);font-weight:600}
 
+/* ===== 화면 나누기 (역할·탭) ===== */
+.vnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px;position:sticky;top:0;z-index:20;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line)}
+.vrole{flex-direction:row;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.vrole select{width:auto;padding:4px 6px}
+.vtabs{display:flex;flex-wrap:wrap;gap:4px}
+.vtabs button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:18px;padding:6px 14px;font:inherit;font-weight:600;cursor:pointer}
+.vtabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.vtabs button:focus-visible{outline:2px solid var(--accent,#2b5bd7);outline-offset:2px}
+body[data-view=flat] .vtabs{display:none}
+body[data-view=led] .v:not(.v-led),body[data-view=cs] .v:not(.v-cs),body[data-view=ship] .v:not(.v-ship),body[data-view=oos] .v:not(.v-oos),body[data-view=set] .v:not(.v-set){display:none!important}
+body[data-view=cs] .only-led,body[data-view=led] .only-cs{display:none!important}
+body[data-view=cs] #kindSeg{display:none}
+body[data-view=led] #kCs{display:none}body[data-view=led] #kindSeg{grid-template-columns:repeat(3,1fr)}
+/* 이 PC 창고만 */
+body:not([data-view=flat]):not(.showwh)[data-mywh="1"] :is(#cjDl2,#cjDl3,#cjDl,#cjRe2,#cjRe3),
+body:not([data-view=flat]):not(.showwh)[data-mywh="2"] :is(#cjDl1,#cjDl3,#cjDl,#cjRe1,#cjRe3),
+body:not([data-view=flat]):not(.showwh)[data-mywh="3"] :is(#cjDl1,#cjDl2,#cjDl,#cjRe1,#cjRe2){display:none!important}
+/* 탭 화면에서는 촘촘하게 + 긴 안내는 숨기고 ?에 마우스 올리면 */
+body:not([data-view=flat]) .card{padding:12px}
+body:not([data-view=flat]) td{padding:5px 7px}
+body:not([data-view=flat]) header{margin-bottom:8px}
+body:not([data-view=flat]) header>div:first-child>.sub{display:none}
+body:not([data-view=flat]) .sub.hint{display:none}
+@media(max-width:700px){.vtabs button{padding:6px 10px}}
+#oosCard:not([hidden])+#oosNeed,body[data-view=flat] #oosNeed{display:none!important}
+
 </style></head><body><div class="wrap">
   <header>
     <div>
