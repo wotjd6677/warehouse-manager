@@ -234,9 +234,9 @@ body:not([data-view=flat]) .sub.hint{display:none}
     <label class="vrole" for="vRole">내 역할<select id="vRole"><option value="all">전체 (물류팀장)</option><option value="cs">CS파트</option><option value="wh">창고</option><option value="flat">예전처럼 한 화면에 모두</option></select></label>
     <div class="vtabs" role="tablist">
       <button type="button" role="tab" data-v="cs">CS 처리</button>
+      <button type="button" role="tab" data-v="led">입출고 기록 · 사방넷 파일</button>
       <button type="button" role="tab" data-v="ship">출고 요청 <span class="vbadge" id="vbShip" hidden></span></button>
       <button type="button" role="tab" data-v="oos">미출고(품절) <span class="vbadge" id="vbOos" hidden></span></button>
-      <button type="button" role="tab" data-v="led">입출고 기록</button>
       <button type="button" role="tab" data-v="set">설정</button>
     </div>
   </nav>
@@ -2084,7 +2084,7 @@ const SLACK = (() => {
    $('shipOut').onclick=()=>{signOut(auth).then(()=>location.reload())};}
 
   // ===== 화면 나누기: 역할(전체·CS·창고)과 탭 — 한 번에 한 화면만 보여줌. '예전처럼'을 고르면 모두 펼침 =====
-  {const VIEWS={all:['led','cs','ship','oos','set'],cs:['cs','oos','ship'],wh:['ship','oos','led']};
+  {const VIEWS={all:['led','cs','ship','oos','set'],cs:['cs','led','oos','ship'],wh:['ship','oos','led']};
    const role=$('vRole'),tabs=[...document.querySelectorAll('#vnav [data-v]')];
    const fire=(id,v)=>{const e=$(id);if(e.value===v)return;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
    function setView(v,keep){document.body.dataset.view=v;tabs.forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));if(!keep)LS.set('ledger-view',v);
