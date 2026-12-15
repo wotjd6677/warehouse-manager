@@ -317,6 +317,7 @@ body:not([data-view=flat]) .sub.hint{display:none}
       <div class="seg k3 scope" id="oosView" role="group" aria-label="보기"><button type="button" data-v="list" aria-pressed="true">송장별</button><button type="button" data-v="item" aria-pressed="false">제품별</button><button type="button" data-v="day" aria-pressed="false">일자별</button></div>
       <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
       <button class="row-del" id="oosDayX" type="button" hidden></button>
+      <button class="btn ghost small" id="oosRefill" type="button" title="품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾기">주문 다시 찾기</button>
       <button class="btn small" id="oosSms" type="button" title="지금 보이는 미출고 중 번호가 있고 아직 문자 안 보낸 건">알리고용 번호 복사</button>
       <button class="btn ghost small" id="oosXls" type="button">지금 보이는 목록 엑셀로</button>
     </div>
@@ -1162,9 +1163,10 @@ const SLACK = (() => {
     pickTimer=setTimeout(async()=>{const r=await lookupPick(t);if(my!==pickSeq)return;r.searched=!r.err;csPickApply(r)},350)}
   // ===== 사방넷 주문 (송장 조회용): 송장번호 → 주문 상품. 이름·전화·주소는 저장하지 않음 =====
   const ordKey=t=>String(t||'').replace(/\D/g,'');
+  const al2=()=>'';  // 2창고 옵션별칭 표시는 쓰지 않음 (항상 1창고 옵션별칭)
   async function ordLookup(t){t=ordKey(t);if(t.length<11)return null;
     try{const[sn,pi]=await Promise.all([get(ref(fdb,ROOT+'/ord/'+t)),get(ref(fdb,ROOT+'/ordPii/'+t)).catch(()=>null)]);const P=pi&&pi.exists()?pi.val():{};if(!sn.exists())return{t,lines:[],name:P.n||'',phone:P.p||'',phone2:P.p2||''};
-      return{t,name:P.n||'',phone:P.p||'',phone2:P.p2||'',lines:Object.entries(sn.val()).map(([ono,v])=>{const[code,qty,mall]=String(v).split('|');const p=byCode.get(code);return{ono,code,qty:+qty||1,mall:mall||'',p,label:p?label(p):code}})}}
+      return{t,name:P.n||'',phone:P.p||'',phone2:P.p2||'',lines:Object.entries(sn.val()).map(([ono,v])=>{const[code,qty,mall]=String(v).split('|');const p=byCode.get(code);return{ono,code,qty:+qty||1,mall:mall||'',p,label:p?label(p):code,l2:al2(p)}})}}
     catch(e){return{t,err:true,lines:[]}}}
   const ordText=L=>L.map(l=>l.label+' × '+l.qty).join(', ');
   let ordSeq=0,ordLastT='',ordTimer=0;
@@ -2099,6 +2101,15 @@ const SLACK = (() => {
       tr.onclick=()=>{if(byItem){$('oosQ').value=o.k}else{oosDay=o.k}oosView='list';renderOos()};tb.appendChild(tr)})}
   async function oosSet(x,st,how){const fan={['oos/'+x.id+'/how']:how||null,['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
     try{await update(ref(fdb,ROOT),fan)}catch(e){oosMsg('저장하지 못했어요.',true)}}
+  // 주문 다시 찾기: 품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾아 빈 칸만 채움
+  async function oosRefill(quiet){const L=oosAll.filter(x=>x.status==='wait'&&(!x.item||!x.phone||!x.name));let n=0;
+    for(const x of L){const r=await ordLookup(x.trk);if(!r)continue;const fan={},P='oos/'+x.id+'/';
+      if(r.lines.length){if(!x.item){fan[P+'item']=r.lines.map(l=>(x.wh==='2창고'&&l.l2?l.l2:l.label)+' × '+l.qty).join(', ');const ls=r.lines.map(l=>Object.assign({c:l.code,l:l.label,q:l.qty},l.l2?{l2:l.l2}:{}));fan[P+'ls']=ls;fan[P+'so']=ls.length===1?[ls[0].c]:[]}
+        if(!x.orderNo)fan[P+'orderNo']=[...new Set(r.lines.map(l=>l.ono))].join(', ');if(!x.platform)fan[P+'platform']=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}
+      if(!x.name&&r.name)fan[P+'name']=r.name;if(!x.phone&&r.phone)fan[P+'phone']=r.phone;
+      if(Object.keys(fan).length){try{await update(ref(fdb,ROOT),fan);n++}catch(e){}}}
+    if(!quiet||n)oosMsg(L.length?'빈 칸이 있던 미출고 '+L.length+'건 중 '+n+'건을 사방넷 주문에서 채웠어요.'+(L.length>n?' 나머지는 아직 올린 주문에 없어요 — 주문을 올린 뒤 다시 누르거나 [수정]으로 넣어주세요.':''):'빈 칸이 있는 미출고 송장이 없어요.');return n}
+  window.__oosRefill=oosRefill;$('oosRefill').onclick=()=>oosRefill(false);
   // 수정: 사방넷에 없는 주문 등은 품명·받는 분·전화번호를 직접
   function oosEdit(x,acts){const mk=(v,ph,w)=>el('input',{type:'text',value:v||'',placeholder:ph,style:'width:'+w,'aria-label':ph});
     const iI=mk(x.item,'품명','200px'),iN=mk(x.name,'받는 분','90px'),iP=mk(x.phone,'전화번호','120px'),iO=mk(x.orderNo,'주문번호 (선택)','130px');
@@ -2119,7 +2130,7 @@ const SLACK = (() => {
     const ex=oosAll.find(x=>x.trk===t);
     if(ex){oosTab='all';oosView='list';$('oosQ').value=t;renderOos();return oosMsg('이미 등록된 송장이에요: '+t+' · '+(ex.wh||'')+' · '+oosStText(ex)+(ex.item?' · '+ex.item:''))}
     const wh=$('oosWh').value||'1창고',id=oosId(t);let item=$('oosScanItem').value.trim(),orderNo='',platform='',name='',phone='',ls=null,found=false;const mN=$('oosScanName').value.trim(),mP=$('oosScanPhone').value.trim();['oosScanItem','oosScanName','oosScanPhone'].forEach(k=>$(k).value='');
-    {const r=await ordLookup(t);if(r){name=r.name||'';phone=r.phone||'';if(r.lines.length){found=true;if(!item){item=ordText(r.lines);ls=r.lines.map(l=>({c:l.code,l:l.label,q:l.qty}))}orderNo=[...new Set(r.lines.map(l=>l.ono))].join(', ');platform=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}}}
+    {const r=await ordLookup(t);if(r){name=r.name||'';phone=r.phone||'';if(r.lines.length){found=true;if(!item){item=r.lines.map(l=>(wh==='2창고'&&l.l2?l.l2:l.label)+' × '+l.qty).join(', ');ls=r.lines.map(l=>Object.assign({c:l.code,l:l.label,q:l.qty},l.l2?{l2:l.l2}:{}))}orderNo=[...new Set(r.lines.map(l=>l.ono))].join(', ');platform=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}}}
     if(mN)name=mN;if(mP)phone=mP;
     try{await update(ref(fdb,ROOT),{['oos/'+id]:{id,trk:t,wh,day:today(),at:Date.now(),by:byName(),src:found?'scan':'manual',status:'wait',item,orderNo,name,phone,platform,...(ls?{ls,so:ls.length===1?[ls[0].c]:[]}:{})}});
       oosMsg(t+' → '+wh+' 미출고(품절)로 등록했어요.'+(item?' ('+item+')':'')+(found?'':item&&phone?' 사방넷 주문에 없는 송장이라 직접 넣은 정보로 등록했어요.':' 사방넷 주문에 없는 송장이에요 — 목록에서 [수정]을 눌러 품명·받는 분·전화번호를 넣어주세요.'),!found&&!(item&&phone));$('oosScan').focus()}
@@ -2194,7 +2205,7 @@ const SLACK = (() => {
        try{for(let a=0;a<keys.length;a+=4000){const part={};keys.slice(a,a+4000).forEach(k=>part[k]=fan[k]);await update(ref(fdb,ROOT),part);msg('('+(k+1)+'/'+files.length+') '+f.name+' 저장 중… '+Math.min(a+4000,keys.length).toLocaleString()+' / '+keys.length.toLocaleString())}
          const fid='f'+Date.now();await set(ref(fdb,ROOT+'/ordMeta/'+fid),{name:f.name,at:Date.now(),by:byName()||'',rows:n,trks:tk.size});tot+=n;totT+=tk.size}
        catch(err){msg(f.name+' 저장하지 못했어요. 로그인·인터넷을 확인해주세요.',true);return}}
-     await ordPiiPurge();
+     await ordPiiPurge();if(window.__oosRefill)await window.__oosRefill(true);
      msg('다 올렸어요: 주문 줄 '+tot.toLocaleString()+'개 · 송장 '+totT.toLocaleString()+'개. 이제 CS 처리·미출고에서 송장번호를 넣으면 상품이 떠요.');ordInfo()};
    onAuthStateChanged(auth,u=>setTimeout(()=>{ordInfo();if(u)ordPiiPurge()},300));}
 
