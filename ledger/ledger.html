@@ -317,6 +317,7 @@ details.reqedit.notrk>summary{color:#c62828;font-weight:700}
 
   <section class="card oos v v-oos" id="oosCard" hidden aria-labelledby="oosH">
     <div class="wonhead"><h2 id="oosH">미출고(품절) 송장</h2><span class="sub" id="oosCnt"></span></div>
+    <div class="uploads"><label class="btn" for="stkFile" title="사방넷 재고관리 > 재고현황조회 I > 검색 조건 비우고 전체 다운로드">사방넷 재고 올리기</label><input id="stkFile" type="file" accept=".xlsx,.xls" hidden><span class="sub" id="stkMeta">사방넷 재고 아직 안 올림</span><span class="sub">· 재고현황조회 I 전체 다운로드 파일 · 하루 한 번 (가용 재고 0 이하 = 품절로 표시)</span></div>
     <div class="uploads">
       <label class="btn" for="oosFile">창고 미출고 엑셀 올리기</label><input id="oosFile" type="file" accept=".xlsx,.xls" multiple hidden>
       <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">파일 이름으로 자동</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
@@ -367,7 +368,6 @@ details.reqedit.notrk>summary{color:#c62828;font-weight:700}
   <section class="card v v-so" id="soCard" aria-labelledby="soH">
     <div class="wonhead"><h2 id="soH">품절현황 · 입고예정</h2><span class="sub" id="soCnt"></span></div>
     <div class="uploads"><label class="btn" for="soFile" title="소싱팀이 쓰던 품절현황 엑셀('품절' 시트)을 그대로 올리면 한 번에 맞춰져요">품절현황 엑셀 올리기</label><input id="soFile" type="file" accept=".xlsx,.xls" hidden><span class="sub">쓰던 품절현황 엑셀을 그대로 올리면 돼요 · 한 개씩은 아래에서 등록</span></div>
-    <div class="uploads"><label class="btn" for="stkFile" title="사방넷 재고관리 > 재고현황조회 I > 검색 조건 비우고 전체 다운로드">사방넷 재고 올리기</label><input id="stkFile" type="file" accept=".xlsx,.xls" hidden><span class="sub" id="stkMeta">사방넷 재고 아직 안 올림</span><span class="sub">· 재고현황조회 I 전체 다운로드 파일 · 하루 한 번 (가용 재고 0 이하 = 품절로 표시)</span></div>
     <p class="sub">소싱팀이 품절 상품과 입고예정일을 여기서 바로 등록·수정·삭제해요. 바뀐 입고일은 CS 처리·미출고(품절)에 바로 보여요. 이전 예정일도 남아서 변동을 확인할 수 있어요.</p>
     <div class="soadd">
       <div class="cspick"><input id="soQ" type="search" autocomplete="off" placeholder="품절 상품 검색 (상품명·옵션별칭·코드)" aria-label="품절 상품 검색"><ul class="results" id="soR" role="listbox"></ul></div>
@@ -2365,7 +2365,7 @@ const SLACK = (() => {
       tb.appendChild(el('tr',{class:soLate(x)?'solate':x.eta==='단종'?'soend':''},[el('td',{},[el('div',{text:x.label||x.code}),el('div',{class:'sub code',text:x.code+(x.prevEta?' · 이전 예정 '+(isYmd(x.prevEta)?md(x.prevEta):x.prevEta):'')})]),
         el('td',{},[el('div',{class:'soeta'},[eta,tbd,ed])]),el('td',{class:'num'},[rs]),el('td',{},[note]),el('td',{class:'code',text:x.since?md(x.since):''}),
         el('td',{class:'sub',text:(x.by||'')+(x.at?' '+md(ymd(new Date(x.at))):'')+(wait?' · 미출고 '+wait+'건':'')}),el('td',{class:'acts'},[dx])]))})}
-  $('stkFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)stockUpload(f,soMsg)};
+  $('stkFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)stockUpload(f,oosMsg)};
   // 소싱팀 품절현황 엑셀(‘품절’ 시트) 올리기: 파일에 있는 상품으로 맞춤 (파일에 없는 건 뺄지 물어봄)
   $('soFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let wb;try{wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true})}catch(err){return soMsg('파일을 읽지 못했어요.',true)}
     const sh=wb.SheetNames.find(n=>n.trim()==='품절')||wb.SheetNames.find(n=>{const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}).slice(0,5);return a.some(r=>r.map(x=>String(x).replace(/\s/g,'')).includes('사방넷상품코드'))});
