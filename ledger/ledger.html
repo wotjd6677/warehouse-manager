@@ -489,7 +489,7 @@ details.reqedit.notrk>summary{color:#c62828;font-weight:700}
 
           <div class="csstep"><span class="stepn">3</span><b>어떻게 처리해요?</b></div>
           <div class="seg k4 csact" role="group" aria-label="처리 방법">
-            <button type="button" data-a="log" aria-pressed="true">기록만</button>
+            <button type="button" data-a="log" aria-pressed="true">기록만 (송장은 여기서 안 뽑음)</button>
             <button type="button" data-a="same" aria-pressed="false">같은 상품 다시 보내기</button>
             <button type="button" data-a="other" aria-pressed="false">다른 상품 보내기</button>
             <button type="button" data-a="in" aria-pressed="false">취소 → 재고 입고</button>
@@ -1262,11 +1262,12 @@ const SLACK = (() => {
   // 실란트 누락: 사고 상품은 기록만, 실제로 나가는 건 실란트픽스 (사방넷 100107-0001) — 실란트 재고에서 차감
   const SEAL_CODE='100107-0001';const sealQ={};  // 창고별로 보낼 실란트 수량 (직접 바꾼 값)
   const isSeal=()=>$('csType').value==='실란트 누락'&&csAct==='same';
-  const sendList=()=>{if(csAct==='other')return csL.send;if(!isSeal())return csL.issue;  // 실제로 나가는 상품
+  const exLog=()=>$('csType').value==='교환'&&csAct==='log';  // 교환인데 여기서 송장 안 뽑음 (창고가 따로 보냄) → 새로 보낼 상품 골라서 바로 차감
+  const sendList=()=>{if(csAct==='other'||exLog())return csL.send;if(!isSeal())return csL.issue;  // 실제로 나가는 상품
     const p=byCode.get(SEAL_CODE)||{};const by=new Map();csL.issue.forEach(x=>{const k=x.site||'';const o=by.get(k)||{code:SEAL_CODE,label:p.alias||p.name||'실란트픽스',qty:0,site:x.site||'',ded:true};o.qty+=Math.max(1,x.qty||0);const sl=String(x.label||'').replace(/^[A-Za-z0-9\-]+\./,'').replace(/■+/g,'').trim();o.note=(o.note?o.note+', ':'')+sl;by.set(k,o)});const L=[...by.values()];L.forEach(o=>{if(sealQ[o.site]>0)o.qty=sealQ[o.site]});return L};
   const csShipOn=()=>csAct==='same'||csAct==='other';
   const csIn=()=>csAct==='in';  // 주문 취소 → 재고 되돌리기 (입고)
-  function csDefaultDeduct(){if(!dedTouched||csIn())$('csDeduct').checked=CS_DEDUCT.has($('csType').value)&&(csShipOn()||CS_RE.includes($('csType').value))}
+  function csDefaultDeduct(){if(!dedTouched||csIn())$('csDeduct').checked=CS_DEDUCT.has($('csType').value)&&(csShipOn()||CS_RE.includes($('csType').value)||exLog())}
   function csAddTo(key,p){const L=csL[key];const f=L.find(x=>x.code===p.code);if(f)f.qty++;else L.push({code:p.code,label:label(p),qty:1,site:siteFor(p)});if(key==='issue'){csAutoBrand();csPickLookup()}renderCs();updateAdd()}
   function csAutoBrand(){const bs=[...new Set(csL.issue.map(x=>brandOf(byCode.get(x.code))).filter(Boolean))];if(bs.length===1)$('csBrand').value=bs[0]}
   // 칸마다 검색창
@@ -1299,16 +1300,16 @@ const SLACK = (() => {
     })}
   function renderCs(){
     const t=$('csType').value;$('csWrongBlk').hidden=t!=='오배송';{const u=$('csWrongUnk').checked;$('csQ2').parentNode.hidden=u;$('csWrongItems').parentNode.hidden=u}
-    $('csIssueHint').textContent=t==='오배송'?'원래 주문한 상품 (고객이 받았어야 할 상품) — 다시 보내도 재고 차감 안 해요':t==='A/S 출고'?'A/S로 보낼 상품 (부품이면 구성품 칸에, 송장 이름은 품목명 칸에서 바꿀 수 있어요)':CS_RE.includes(t)?'나가는 상품 · 고른 창고 재고에서 차감돼요 (택배로 보내면 송장이 나온 뒤)':t==='교환'?'고객이 바꾸려는 원래 상품 · 새로 보낼 상품은 아래 [다른 상품 보내기]에서 (보낸 상품은 송장 나온 뒤 차감)':'문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요';
+    $('csIssueHint').textContent=t==='오배송'?'원래 주문한 상품 (고객이 받았어야 할 상품) — 다시 보내도 재고 차감 안 해요':t==='A/S 출고'?'A/S로 보낼 상품 (부품이면 구성품 칸에, 송장 이름은 품목명 칸에서 바꿀 수 있어요)':CS_RE.includes(t)?'나가는 상품 · 고른 창고 재고에서 차감돼요 (택배로 보내면 송장이 나온 뒤)':t==='교환'?(csAct==='log'?'고객이 바꾸려는 원래 상품 (기록용) · 새로 보낼 상품은 아래 \'보낼 상품\'에 담으면 바로 차감돼요':'고객이 바꾸려는 원래 상품 · 새로 보낼 상품은 아래 [다른 상품 보내기]에서 (보낸 상품은 송장 나온 뒤 차감)'):'문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요';
     document.querySelectorAll('.csact button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===csAct));{const sb=document.querySelector('.csact button[data-a=same]');if(sb)sb.textContent=t==='실란트 누락'?'실란트 보내기':'같은 상품 다시 보내기'}
-    $('csSendBlk').hidden=csAct!=='other';$('csShipBox').hidden=!csShipOn();
+    $('csSendBlk').hidden=!(csAct==='other'||exLog());$('csShipBox').hidden=!csShipOn();
     renderStock();
-    renderList('issue',csAct==='same'||csIn()||(csAct==='log'&&$('csDeduct').checked));renderList('wrong',true);renderList('send',true)}
+    renderList('issue',csAct==='same'||csIn()||(csAct==='log'&&$('csDeduct').checked&&!exLog()));renderList('wrong',true);renderList('send',true)}
   function renderStock(){const t=$('csType').value;
     $('csBox').querySelector('.csadv').hidden=csIn();
     if(csIn()){$('csStock').textContent=t?'재고: 담은 상품이 사방넷 입고 파일에 \'주문 취소 입고\'로 들어가 재고가 되돌아가요.':'';$('csStock').className='csstock in';return}
     const ded=$('csDeduct').checked;const parts=sendList().filter(x=>x.part).length;
-    $('csStock').textContent=!t?'':ded?'재고: 보낸 상품이 사방넷 출고 파일에 \'재출고(사고처리)\'로 차감돼요'+(csShipOn()?' (송장이 나온 뒤)':'')+'.':
+    $('csStock').textContent=!t?'':ded?'재고: 보낸 상품이 사방넷 출고 파일에 \''+(t==='교환'?'교환 출고':'재출고(사고처리)')+'\'로 차감돼요'+(csShipOn()?' (송장이 나온 뒤)':'')+'.':
       '재고: 차감 안 해요'+(csShipOn()&&!CS_DEDUCT.has(t)?' — 사방넷에서 이미 빠진 재고라서요 (누락·분실·오배송 등).':'.');
     if(isSeal()&&csShipOn()){const n=sendList().reduce((t,x)=>t+x.qty,0);$('csStock').textContent=n?'보내는 것: 실란트픽스 '+n+'개 ('+sendList().map(x=>x.note).join(', ')+'용) — 송장에도 실란트픽스로 나가요. 재고는 실란트픽스에서 차감 (송장이 나온 뒤), 사고 상품은 차감 안 해요.':'보내는 것: 실란트픽스 — 위에 실란트가 빠진 상품을 담아주세요 (보고용, 창고도 골라주세요).';$('csStock').className='csstock on';
       const L=sendList();if(L.length){const w=el('div',{class:'sealq'});L.forEach(o=>{const i=el('input',{type:'number',min:'1',value:String(o.qty),class:'qin','aria-label':'실란트 수량'});
@@ -1326,7 +1327,7 @@ const SLACK = (() => {
     if(!$('csBrand').value)m.push('브랜드');
     const S=sendList();
     if(csIn()){if(!csL.issue.length)m.push('입고할 상품');if(csL.issue.some(x=>!x.site&&!isExt(byCode.get(x.code))))m.push('입고 창고');if(csL.issue.some(x=>isExt(byCode.get(x.code))))m.push('3PL·대신 상품 빼기');}
-    if((ded||shp)&&!S.length)m.push(csAct==='other'?'보낼 상품':'상품');
+    if((ded||shp)&&!S.length)m.push(csAct==='other'||exLog()?'보낼 상품':'상품');
     if([...csL.issue,...csL.wrong,...csL.send].some(x=>!(x.qty>0)&&!(x.part&&partOk())))m.push('수량 (구성품을 적었으면 0개도 돼요)');
     if((ded||shp)&&S.some(x=>isExt(byCode.get(x.code))))m.push('3PL·대신 상품 빼기 (따로 처리돼서 차감·재발송 안 해요)');
     if((ded||shp)&&S.some(x=>!x.site&&!isExt(byCode.get(x.code))))m.push('보낼 상품 출고 창고');
@@ -1345,9 +1346,9 @@ const SLACK = (() => {
     const now=new Date(),date=today(),id='c'+now.getTime()+Math.random().toString(36).slice(2,6);
     const csType=$('csType').value,brand=$('csBrand').value,ded=$('csDeduct').checked,shp=csShipOn(),orderNo=csF('csOrder'),trk=csF('csTrk'),memo=csF('memo'),req=csF('req'),by=byName();
     const mk=L=>L.filter(x=>x.qty>0||(x.part&&partOk())).map(x=>{const o={code:x.code,label:x.label,qty:x.qty,site:x.site||''};if(x.part&&partOk())o.part=x.part;if(x.pn)o.pn=x.pn;return o});
-    const items=mk(csL.issue), wrongItems=csType==='오배송'&&!$('csWrongUnk').checked?mk(csL.wrong):[], diff=csAct==='other', seal=isSeal(), out=diff?mk(csL.send):seal?sendList().map(x=>Object.assign({},x)):items;
+    const items=mk(csL.issue), wrongItems=csType==='오배송'&&!$('csWrongUnk').checked?mk(csL.wrong):[], diff=csAct==='other', seal=isSeal(), out=diff||exLog()?mk(csL.send):seal?sendList().map(x=>Object.assign({},x)):items;
     const doc={id,date,at:now.getTime(),kind:'cs',csType,brand,reason:'CS·'+csType,deduct:ded,act:csAct,orderNo,trk,items,label:items.map(x=>x.label).join(', '),code:'',qa:0,qb:0,req,memo,by,uploadedAt:0};
-    if(wrongItems.length)doc.wrongItems=wrongItems;if(csType==='오배송'&&$('csWrongUnk').checked)doc.wrongUnknown=true;if(diff||seal)doc.sendItems=out;
+    if(wrongItems.length)doc.wrongItems=wrongItems;if(csType==='오배송'&&$('csWrongUnk').checked)doc.wrongUnknown=true;if(diff||seal||exLog())doc.sendItems=out;
     {const pk=csF('csPicker');if(pk){doc.picker=pk;const ps=($('csPicker').dataset.src||'').split('|');if(ps[0])doc.pickSrc=ps[0]+(ps[1]?' '+tabDate(ps[1]):'')}}
     if(shp&&!ded&&out.some(x=>x.ded))doc.deduct=true;  // 실란트픽스는 차감 · 구성품은 차감 안 함 (새 상품에서 꺼냈으면 창고 담당자가 입출고 기록에서 차감)
     const fan={};let rq=null;
@@ -1358,7 +1359,7 @@ const SLACK = (() => {
     else if(csIn()){doc.deduct=false;doc.restock=true;items.forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
       fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'in',wh:stockOf(x.site),to:'',reason:'주문 취소 입고',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
     else if(ded){out.filter(x=>x.qty>0).forEach((x,i)=>{const p=byCode.get(x.code)||{};const eid='e'+(now.getTime()+i+1)+Math.random().toString(36).slice(2,6);
-      fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
+      fan['days/'+date+'/'+eid]={id:eid,date,at:now.getTime()+i+1,kind:'out',wh:stockOf(x.site),to:'',reason:csType==='교환'?'교환 출고':'재출고(사고처리)',code:x.code,barcode:p.barcode||'',label:x.label,qa:x.qty,qb:0,req,memo:['CS '+csType+'('+brand+')',orderNo&&'주문 '+orderNo,trk&&'송장 '+trk,x.site==='3창고'?'3창고':''].filter(Boolean).join(' · '),by,uploadedAt:0,src:'cs:'+id}})}
     if(csType==='품절'&&trk.replace(/\D/g,'').length>=10&&authUser){const oid=oosId(trk);const it0=items[0]||{};
       fan['oos/'+oid]={id:oid,trk:trk.replace(/\D/g,''),wh:it0.site||siteFor(byCode.get(it0.code))||'1창고',day:date,at:now.getTime(),by,src:'cs:'+id,status:'wait',item:items.map(x=>x.label).join(', '),orderNo,platform:'',name:'',phone:''};doc.oos=oid}
     /* 오배송: 잘못 나간 상품은 실제로 창고에서 나갔으니 바로 차감 (받아야 할 상품 재발송은 차감 없음) */
