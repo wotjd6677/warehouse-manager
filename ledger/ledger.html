@@ -233,6 +233,7 @@ tr.rpmine td{background:#fff8e1}
 .code.notrk{color:#c62828;font-weight:600}
 details.reqedit>summary{cursor:pointer;color:#1565c0;text-decoration:underline}
 details.reqedit.notrk>summary{color:#c62828;font-weight:700}
+tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -352,14 +353,17 @@ details.reqedit.notrk>summary{color:#c62828;font-weight:700}
     <details class="settings" id="oosFilesW" hidden><summary>올린 파일 (잘못 올렸으면 여기서 통째로 지우기)</summary><div id="oosFiles"></div></details>
   </section>
   <section class="card v v-oos v-ship" id="rpCard" hidden aria-labelledby="rpH">
-    <div class="wonhead"><h2 id="rpH">대체송장 출력 요청</h2><span class="sub" id="rpCnt"></span></div>
-    <p class="sub">CS가 송장번호와 고칠 내용을 남기면, 창고에서 CJ 프로그램으로 다시 뽑고 [출력함]을 눌러요. 미출고 [옵션 교환]을 저장하면 자동으로 들어와요.</p>
+    <div class="wonhead"><h2 id="rpH">대체송장 출력 요청</h2><span><select id="rpDay" aria-label="날짜" style="width:auto"></select> <span class="sub" id="rpCnt"></span></span></div>
+    <p class="sub">CS가 송장번호와 고칠 내용을 남기면, 창고에서 CJ 프로그램으로 다시 뽑고 [출력함]을 누르면 어느 창고에서 언제 뽑았는지 남아요 (이 PC 창고 기준). 30일 지나면 지워져요. 미출고 [옵션 교환]을 저장하면 자동으로 들어와요.</p>
     <div class="uploads">
       <input id="rpTrk" type="text" inputmode="numeric" placeholder="송장번호 (스캔 가능)" aria-label="송장번호" style="width:190px">
       <select id="rpWh" aria-label="창고" style="width:auto"><option value="">창고</option><option>1창고</option><option>2창고</option><option>3창고</option></select>
-      <input id="rpWhat" type="text" placeholder="고칠 내용 (예: 품목명 → 그레이 여성용)" aria-label="고칠 내용" style="flex:1;min-width:220px">
+      <select id="rpBrand" aria-label="브랜드" style="width:auto"><option value="">브랜드</option><option>무타공</option><option>홈비</option><option>프레스룸</option><option>케리프</option></select>
+      <select id="rpWhy" aria-label="사유" style="width:auto"><option value="">사유</option><option>송장 분실</option><option>품목명 변경</option><option>주소·연락처 변경</option><option>기타</option></select>
+      <input id="rpWhat" type="text" placeholder="고칠 내용·메모 (송장 분실이면 비워도 돼요)" aria-label="고칠 내용" style="flex:1;min-width:220px">
       <button type="button" class="btn" id="rpAdd">요청 남기기</button>
     </div>
+    <div class="sub" id="rpOrd"></div>
     <div class="msg" id="rpMsg" role="status"></div>
     <table class="rptab"><tbody id="rpBody"></tbody></table>
   </section>
@@ -465,7 +469,7 @@ details.reqedit.notrk>summary{color:#c62828;font-weight:700}
           <div class="csstep"><span class="stepn">1</span><b>무슨 사고예요?</b></div>
           <div class="form">
             <label for="csType"><span class="rq">사고 유형</span>
-              <select id="csType"><option value="">— 선택 —</option><option>품절</option><option>실란트 누락</option><optgroup label="제품 누락"><option>수량 누락</option><option>합포장 누락</option><option>구성품 누락</option><option>송장 분실</option></optgroup><option>오배송</option><option>파손</option><option>불량</option><option>매핑오류</option><option>기타</option><optgroup label="사고 아님"><option value="교환">교환 (일반 교환)</option><option value="A/S 출고">A/S 출고 (케리프 등)</option></optgroup><optgroup label="재고 차감 (사고 아님)"><option>재출고 - 재고차감</option><option>입고 후 발송 - 재고차감</option><option>구매 - 재고차감</option></optgroup></select>
+              <select id="csType"><option value="">— 선택 —</option><option>품절</option><option>실란트 누락</option><optgroup label="제품 누락"><option>수량 누락</option><option>합포장 누락</option><option>구성품 누락</option><option>송장 분실</option></optgroup><option>오배송</option><option>파손</option><option>불량</option><option>매핑오류</option><option>기타</option><optgroup label="사고 아님"><option value="교환">교환 (일반 교환)</option><option value="A/S 출고">A/S 출고 (케리프 등)</option></optgroup><optgroup label="구매·재출고 (사고 아님)"><option>재출고 - 재고차감</option><option>입고 후 발송 - 재고차감</option><option>구매 - 재고차감</option><option>구매 - 재고차감 X</option></optgroup></select>
             </label>
             <label for="csBrand"><span class="rq">브랜드</span>
               <select id="csBrand"><option value="">— 선택 —</option><option>무타공</option><option>홈비</option><option>프레스룸</option><option>케리프</option></select>
@@ -993,9 +997,9 @@ const SLACK = (() => {
   // CS 사고 유형 (일일 CS 보고 순서). 불량·파손만 기본으로 재고 차감 — 누락·송장 분실 등은 사방넷에서 이미 빠진 재고라 차감 안 함
   const CS_MISS=['수량 누락','합포장 누락','구성품 누락','송장 분실'];
   const CS_RE=['재출고 - 재고차감','입고 후 발송 - 재고차감','구매 - 재고차감'];  // 사고 아님 · 차감 종류만 지정 (재출고: 분실 등 각종 사유 / 입고 후 발송: 품절 송장을 입고 때 출고 / 구매)  // 사고 아님 · 재고 차감하며 다시 보내는 건
-  const CS_TYPES=['품절','실란트 누락',...CS_MISS,'오배송','파손','불량','교환','A/S 출고',...CS_RE,'매핑오류','기타'];
+  const CS_TYPES=['품절','실란트 누락',...CS_MISS,'오배송','파손','불량','교환','A/S 출고',...CS_RE,'구매 - 재고차감 X','매핑오류','기타'];
   const CS_DEDUCT=new Set(['불량','파손','교환',...CS_RE]);
-  const NON_ACC=new Set(['교환','A/S 출고',...CS_RE]);  // 사고 합계·분석에서 빼는 유형
+  const NON_ACC=new Set(['교환','A/S 출고',...CS_RE,'구매 - 재고차감 X']);  // 사고 합계·분석에서 빼는 유형
   const ALL_REASONS=[...new Set([...REASONS.out,...REASONS.in,...REASONS.move,...OLD_REASONS,...CS_TYPES.map(t=>'CS·'+t)])];
   const KN={out:'출고',in:'입고',move:'이동',cs:'CS 사고'}, KC={out:'o',in:'i',move:'m',cs:'c'};
   const $=id=>document.getElementById(id);
@@ -1300,7 +1304,7 @@ const SLACK = (() => {
     })}
   function renderCs(){
     const t=$('csType').value;$('csWrongBlk').hidden=t!=='오배송';{const u=$('csWrongUnk').checked;$('csQ2').parentNode.hidden=u;$('csWrongItems').parentNode.hidden=u}
-    $('csIssueHint').textContent=t==='오배송'?'원래 주문한 상품 (고객이 받았어야 할 상품) — 다시 보내도 재고 차감 안 해요':t==='A/S 출고'?'A/S로 보낼 상품 (부품이면 구성품 칸에, 송장 이름은 품목명 칸에서 바꿀 수 있어요)':CS_RE.includes(t)?'나가는 상품 · 고른 창고 재고에서 차감돼요 (택배로 보내면 송장이 나온 뒤)':t==='교환'?(csAct==='log'?'고객이 바꾸려는 원래 상품 (기록용) · 새로 보낼 상품은 아래 \'보낼 상품\'에 담으면 바로 차감돼요':'고객이 바꾸려는 원래 상품 · 새로 보낼 상품은 아래 [다른 상품 보내기]에서 (보낸 상품은 송장 나온 뒤 차감)'):'문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요';
+    $('csIssueHint').textContent=t==='오배송'?'원래 주문한 상품 (고객이 받았어야 할 상품) — 다시 보내도 재고 차감 안 해요':t==='구매 - 재고차감 X'?'구매해서 보내는 상품 (케리프 구성품 등) · 재고 차감 안 해요':t==='A/S 출고'?'A/S로 보낼 상품 (부품이면 구성품 칸에, 송장 이름은 품목명 칸에서 바꿀 수 있어요)':CS_RE.includes(t)?'나가는 상품 · 고른 창고 재고에서 차감돼요 (택배로 보내면 송장이 나온 뒤)':t==='교환'?(csAct==='log'?'고객이 바꾸려는 원래 상품 (기록용) · 새로 보낼 상품은 아래 \'보낼 상품\'에 담으면 바로 차감돼요':'고객이 바꾸려는 원래 상품 · 새로 보낼 상품은 아래 [다른 상품 보내기]에서 (보낸 상품은 송장 나온 뒤 차감)'):'문제가 생긴 상품 · 기록만 남길 땐 비워도 돼요';
     document.querySelectorAll('.csact button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===csAct));{const sb=document.querySelector('.csact button[data-a=same]');if(sb)sb.textContent=t==='실란트 누락'?'실란트 보내기':'같은 상품 다시 보내기'}
     $('csSendBlk').hidden=!(csAct==='other'||exLog());$('csShipBox').hidden=!csShipOn();
     renderStock();
@@ -1310,7 +1314,7 @@ const SLACK = (() => {
     if(csIn()){$('csStock').textContent=t?'재고: 담은 상품이 사방넷 입고 파일에 \'주문 취소 입고\'로 들어가 재고가 되돌아가요.':'';$('csStock').className='csstock in';return}
     const ded=$('csDeduct').checked;const parts=sendList().filter(x=>x.part).length;
     $('csStock').textContent=!t?'':ded?'재고: 보낸 상품이 사방넷 출고 파일에 \''+(t==='교환'?'교환 출고':'재출고(사고처리)')+'\'로 차감돼요'+(csShipOn()?' (송장이 나온 뒤)':'')+'.':
-      '재고: 차감 안 해요'+(csShipOn()&&!CS_DEDUCT.has(t)?' — 사방넷에서 이미 빠진 재고라서요 (누락·분실·오배송 등).':'.');
+      '재고: 차감 안 해요'+(t==='구매 - 재고차감 X'?' — 구매 건이라 따로 차감하지 않아요.':csShipOn()&&!CS_DEDUCT.has(t)?' — 사방넷에서 이미 빠진 재고라서요 (누락·분실·오배송 등).':'.');
     if(isSeal()&&csShipOn()){const n=sendList().reduce((t,x)=>t+x.qty,0);$('csStock').textContent=n?'보내는 것: 실란트픽스 '+n+'개 ('+sendList().map(x=>x.note).join(', ')+'용) — 송장에도 실란트픽스로 나가요. 재고는 실란트픽스에서 차감 (송장이 나온 뒤), 사고 상품은 차감 안 해요.':'보내는 것: 실란트픽스 — 위에 실란트가 빠진 상품을 담아주세요 (보고용, 창고도 골라주세요).';$('csStock').className='csstock on';
       const L=sendList();if(L.length){const w=el('div',{class:'sealq'});L.forEach(o=>{const i=el('input',{type:'number',min:'1',value:String(o.qty),class:'qin','aria-label':'실란트 수량'});
         i.onchange=()=>{const v=parseInt(i.value,10)||0;if(v>0)sealQ[o.site]=v;else delete sealQ[o.site];renderStock();updateAdd()};
@@ -2114,20 +2118,31 @@ const SLACK = (() => {
   function startRp(){$('rpCard').hidden=false;onValue(ref(fdb,ROOT+'/reprint'),sn=>{rpAll=Object.values(sn.val()||{}).filter(x=>x&&x.trk);
       const lim=Date.now()-30*864e5,fan={};rpAll.forEach(x=>{if(x.status==='done'&&x.doneAt<lim)fan['reprint/'+x.id]=null});if(Object.keys(fan).length)update(ref(fdb,ROOT),fan).catch(()=>{});renderRp()},
     ()=>rpMsg('대체송장 목록을 불러오지 못했어요. (Firebase 규칙에 ledger/reprint 가 들어갔는지 확인)',true))}
-  function rpPut(trk,wh,what,src){const t=String(trk).replace(/\D/g,''),id='p'+t+'_'+Date.now().toString(36);return {['reprint/'+id]:{id,trk:t,wh:wh||'',what,by:byName(),at:Date.now(),status:'req',...(src?{src}:{})}}}
-  $('rpAdd').onclick=async()=>{const t=$('rpTrk').value.replace(/\D/g,''),what=$('rpWhat').value.trim();if(t.length<10)return rpMsg('송장번호를 넣어주세요 (10자리 이상).',true);if(!$('rpWh').value)return rpMsg('창고를 골라주세요.',true);if(!what)return rpMsg('고칠 내용을 적어주세요.',true);
-    try{await update(ref(fdb,ROOT),rpPut(t,$('rpWh').value,what));rpMsg(t+' 대체송장 요청을 남겼어요.');$('rpTrk').value='';$('rpWhat').value=''}catch(e){rpMsg('저장하지 못했어요.',true)}};
+  function rpPut(trk,wh,what,src,o){const t=String(trk).replace(/\D/g,''),id='p'+t+'_'+Date.now().toString(36);o=o||{};return {['reprint/'+id]:{id,trk:t,wh:wh||'',what:what||'',why:o.why||'',brand:o.brand||'',by:byName(),at:Date.now(),status:'req',...(src?{src}:{})}}}
+  $('rpAdd').onclick=async()=>{const t=$('rpTrk').value.replace(/\D/g,''),what=$('rpWhat').value.trim(),why=$('rpWhy').value,brand=$('rpBrand').value;if(t.length<10)return rpMsg('송장번호를 넣어주세요 (10자리 이상).',true);if(!$('rpWh').value)return rpMsg('창고를 골라주세요.',true);if(!why)return rpMsg('사유를 골라주세요.',true);if(!brand)return rpMsg('브랜드를 골라주세요 (어느 CJ 계정으로 뽑을지 창고가 알아야 해요).',true);if(why!=='송장 분실'&&!what)return rpMsg('고칠 내용을 적어주세요.',true);
+    try{await update(ref(fdb,ROOT),rpPut(t,$('rpWh').value,what,'',{why,brand}));rpMsg(t+' 대체송장 요청을 남겼어요.');['rpTrk','rpWhat','rpWhy','rpBrand'].forEach(k=>$(k).value='');$('rpOrd').textContent=''}catch(e){rpMsg('저장하지 못했어요.',true)}};
+  // 송장번호를 넣으면 주문 데이터에서 상품·브랜드 찾아 채움
+  let rpT=null;$('rpTrk').addEventListener('input',()=>{clearTimeout(rpT);rpT=setTimeout(async()=>{const t=$('rpTrk').value.replace(/\D/g,'');$('rpOrd').textContent='';if(t.length<10)return;let r=null;try{r=await ordLookup(t)}catch(e){}
+    if(!r||!r.lines.length){$('rpOrd').textContent='주문 데이터에 없는 송장이에요 — 브랜드를 직접 골라주세요.';return}const bs=[...new Set(r.lines.map(l=>brandOf(byCode.get(l.code))).filter(Boolean))];if(bs.length===1)$('rpBrand').value=bs[0];
+    $('rpOrd').textContent='주문 상품: '+r.lines.map(l=>l.label+' × '+l.qty).join(', ')+(bs.length?' · 브랜드 '+bs.join(', '):'')},300)});
+  if($('rpDay'))$('rpDay').onchange=()=>{rpDay=$('rpDay').value;renderRp()};
   $('rpTrk').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('rpWhat').focus()}});
-  function renderRp(){const tb=$('rpBody');const my=$('myWh')?$('myWh').value:'';const wait=rpAll.filter(x=>x.status!=='done'),done=rpAll.filter(x=>x.status==='done'&&x.doneAt>Date.now()-3*864e5);
+  let rpDay='';
+  const hm=t=>String(new Date(t).getHours()).padStart(2,'0')+':'+String(new Date(t).getMinutes()).padStart(2,'0');
+  function renderRp(){const tb=$('rpBody');const my=$('myWh')?$('myWh').value:'';const dayOf=x=>ymd(new Date(x.at));const wait=rpAll.filter(x=>x.status!=='done');
     $('rpCnt').textContent=wait.length?'출력 대기 '+wait.length+'건'+(my&&wait.some(x=>x.wh===my)?' · '+my+' '+wait.filter(x=>x.wh===my).length+'건':''):'출력 대기 없음';
-    tb.replaceChildren();const L=[...wait.sort((a,b)=>a.at-b.at),...done.sort((a,b)=>b.doneAt-a.doneAt)];
+    // 날짜 고르기: 전체 / 날짜별 (최근 30일)
+    const days=[...new Set(rpAll.map(dayOf))].sort().reverse();const ds=$('rpDay');if(ds){const cur=rpDay;ds.replaceChildren(el('option',{value:'',text:'전체 날짜'}),...days.map(d=>el('option',{value:d,text:md(d)+' ('+rpAll.filter(x=>dayOf(x)===d).length+'건'+(rpAll.some(x=>dayOf(x)===d&&x.status!=='done')?' · 대기 '+rpAll.filter(x=>dayOf(x)===d&&x.status!=='done').length:'')+')'})));ds.value=days.includes(cur)?cur:'';rpDay=ds.value}
+    tb.replaceChildren();const L=rpAll.filter(x=>!rpDay||dayOf(x)===rpDay).sort((a,b)=>dayOf(b).localeCompare(dayOf(a))||((a.status==='done')-(b.status==='done'))||a.at-b.at);
     if(!L.length){tb.appendChild(el('tr',{},[el('td',{class:'empty',text:'요청 없음'})]));return}
-    L.forEach(x=>{const acts=el('td',{class:'acts'});
-      if(x.status!=='done'){const b=el('button',{type:'button',class:'row-del',text:'출력함'});b.onclick=()=>update(ref(fdb,ROOT),{['reprint/'+x.id+'/status']:'done',['reprint/'+x.id+'/doneAt']:Date.now(),['reprint/'+x.id+'/doneBy']:byName()}).then(()=>rpMsg(x.trk+' 출력함으로 표시했어요.')).catch(()=>rpMsg('저장하지 못했어요.',true));acts.append(b)}
-      else{const b=el('button',{type:'button',class:'row-del',text:'되돌리기'});b.onclick=()=>update(ref(fdb,ROOT),{['reprint/'+x.id+'/status']:'req',['reprint/'+x.id+'/doneAt']:null,['reprint/'+x.id+'/doneBy']:null}).catch(()=>rpMsg('저장하지 못했어요.',true));acts.append(b)}
+    let last='';L.forEach(x=>{const d=dayOf(x);if(d!==last){last=d;const n=L.filter(y=>dayOf(y)===d);tb.appendChild(el('tr',{class:'rpday'},[el('td',{colspan:'7',text:md(d)+' · '+n.length+'건 (출력 '+n.filter(y=>y.status==='done').length+' / 대기 '+n.filter(y=>y.status!=='done').length+')'})]))}
+      const acts=el('td',{class:'acts'});
+      if(x.status!=='done'){const b=el('button',{type:'button',class:'row-del',text:'출력함'});b.onclick=()=>{const w=my||x.wh||'';update(ref(fdb,ROOT),{['reprint/'+x.id+'/status']:'done',['reprint/'+x.id+'/doneAt']:Date.now(),['reprint/'+x.id+'/doneBy']:byName()||'',['reprint/'+x.id+'/doneWh']:w}).then(()=>rpMsg(x.trk+' — '+(w?w+'에서 ':'')+'출력함으로 남겼어요.')).catch(()=>rpMsg('저장하지 못했어요.',true))};acts.append(b)}
+      else{const b=el('button',{type:'button',class:'row-del',text:'되돌리기'});b.onclick=()=>update(ref(fdb,ROOT),{['reprint/'+x.id+'/status']:'req',['reprint/'+x.id+'/doneAt']:null,['reprint/'+x.id+'/doneBy']:null,['reprint/'+x.id+'/doneWh']:null}).catch(()=>rpMsg('저장하지 못했어요.',true));acts.append(b)}
       const dx=el('button',{type:'button',class:'row-del',text:'삭제'});dx.onclick=()=>{if(dx.dataset.arm!=='1'){dx.dataset.arm='1';dx.textContent='한 번 더';setTimeout(()=>{dx.dataset.arm='';dx.textContent='삭제'},4000);return}set(ref(fdb,ROOT+'/reprint/'+x.id),null).catch(()=>rpMsg('지우지 못했어요.',true))};acts.append(dx);
-      tb.appendChild(el('tr',{class:x.status==='done'?'rpdone':my&&x.wh===my?'rpmine':''},[el('td',{class:'code',text:md(ymd(new Date(x.at)))}),el('td',{text:x.wh||'—'}),el('td',{class:'code',text:x.trk}),el('td',{text:x.what}),
-        el('td',{class:'sub',text:(x.by||'')+(x.status==='done'?' → 출력 '+(x.doneBy||'')+' '+md(ymd(new Date(x.doneAt))):'')}),acts]))})}
+      const st=x.status==='done'?el('span',{class:'pill done',text:[(x.doneWh||'')+' 출력',x.doneBy,md(ymd(new Date(x.doneAt)))+' '+hm(x.doneAt)].filter(Boolean).join(' · ')}):el('span',{class:'pill wait',text:'출력 대기'});
+      tb.appendChild(el('tr',{class:x.status==='done'?'rpdone':my&&x.wh===my?'rpmine':''},[el('td',{class:'code',text:hm(x.at)}),el('td',{text:x.wh||'—'}),el('td',{class:'code',text:x.trk}),el('td',{},[x.brand?el('span',{class:'pill '+(x.brand==='홈비'?'c':'i'),text:x.brand}):el('span',{class:'sub',text:'브랜드?'})]),el('td',{},[x.why?el('b',{text:x.why}):null,x.what?el('div',{text:x.what}):null]),
+        el('td',{},[st,el('div',{class:'sub',text:'요청 '+(x.by||'')})]),acts]))})}
   let oosPurging=false;
   function oosPurge(){if(oosPurging)return;const lim=Date.now()-30*864e5,fan={};oosAll.forEach(x=>{if(x.status!=='wait'&&x.doneAt<lim&&(x.name||x.phone)){fan['oos/'+x.id+'/name']=null;fan['oos/'+x.id+'/phone']=null}});if(Object.keys(fan).length){oosPurging=true;update(ref(fdb,ROOT),fan).catch(()=>{}).finally(()=>{oosPurging=false})}}
   // 처리 상태: 출고됨 / 선출고 / 교환 출고 / 취소됨 (+ 옵션 교환 표시)
@@ -2245,7 +2260,7 @@ const SLACK = (() => {
         [['in','교환 회수',op],['out','교환 출고',np]].forEach(([k,rs,p],i)=>{const id='e'+(now+i)+Math.random().toString(36).slice(2,6);ids.push(id);
           fan['days/'+date+'/'+id]={id,date,at:now+i,kind:k,wh,to:'',reason:rs,code:p.code,barcode:p.barcode||'',label:label(p),qa:q,qb:0,req:by,memo,by,uploadedAt:0,src:'oos:'+x.id}});
         fan['oos/'+x.id+'/swapLed']={day:date,ids,from:op.code,to:np.code,q}}
-      if(rpc.firstChild.checked)Object.assign(fan,rpPut(x.trk,x.wh,'품목명 → '+nl+(q>1?' × '+q:'')+' (옵션 교환)','oos:'+x.id));
+      if(rpc.firstChild.checked)Object.assign(fan,rpPut(x.trk,x.wh,'품목명 → '+nl+(q>1?' × '+q:''),'oos:'+x.id,{why:'품목명 변경 (옵션 교환)',brand:brandOf(op||np)||''}));
       try{await update(ref(fdb,ROOT),fan);oosMsg(x.trk+' 옵션을 바꿨어요: '+(op?label(op):x.item||'')+' → '+nl+(doLed?' · 입출고 기록에 '+x.wh+' 교환 회수 +'+q+' / 교환 출고 −'+q+' 넣었어요 (사방넷 입고·출고 파일 둘 다 올려주세요).':'')+(rpc.firstChild.checked?' · 대체송장 요청도 남겼어요.':''))}catch(e){oosMsg('저장하지 못했어요.',true)}};
     no.onclick=renderOos;inp.onkeydown=e=>{if(e.key==='Enter')ok.click()};
     acts.replaceChildren(el('div',{class:'oosedit'},[el('span',{class:'sub',text:'원래'}),from,el('span',{class:'sub',text:'→'}),inp,qn,led,rpc,ok,no]));inp.focus()}
