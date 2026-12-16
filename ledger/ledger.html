@@ -590,7 +590,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
       </div>
       <div class="psearch">
         <label for="pq" class="grow">지난 기록 찾기 (업로드한 건 포함, 날짜 상관없이)
-          <input id="pq" type="search" autocomplete="off" placeholder="주문번호, 운송장번호, 상품명, 상품코드, 메모, 이름">
+          <input id="pq" type="search" autocomplete="off" placeholder="주문번호, 운송장번호, 상품명, 상품코드, 메모, 고객 이름(전체), 전화번호(4자리 이상)">
         </label>
         <label for="pSpan">기간<select id="pSpan" style="width:auto"><option value="31">최근 1개월</option><option value="92" selected>최근 3개월</option><option value="183">최근 6개월</option><option value="366">최근 1년</option><option value="0">전체</option></select></label>
         <button class="btn" id="pGo" type="button">찾기</button>
@@ -1472,14 +1472,27 @@ const SLACK = (() => {
     let all=[];
     try{const f=new Date();f.setDate(f.getDate()-(days||3650));const snap=await get(days?query(ref(fdb,ROOT+'/days'),orderByKey(),startAt(ymd(f)),endAt(today())):ref(fdb,ROOT+'/days'));const v=snap.val()||{};for(const d in v)for(const id in v[d]){const r=v[d][id];if(r&&r.id)all.push(r)}}
     catch(e){msg.className='msg err';msg.textContent='기록을 불러오지 못했어요. 인터넷 연결을 확인해주세요.';return}
-    const hits=all.filter(r=>norm(hay(r)).includes(q)).sort((a,b)=>b.at-a.at);
+    // 이름·연락처로 찾기: 로그인했을 때만, 이름은 전체(2자 이상 한글)·전화는 4자리 이상. 이름·전화는 로그인해야 보이는 곳(재발송 요청 30일·사방넷 주문 14일)에서만 찾음
+    const raw=$('pq').value.trim(),dg=raw.replace(/\D/g,''),isPhone=dg.length>=4&&/^[\d\-\s]+$/.test(raw),isName=/^[가-힣]{2,5}$/.test(raw.replace(/\s+/g,''));
+    const pii=new Map();let piiNote='';  // 기록 id·src·송장 → 가린 이름·전화
+    if((isPhone||isName)&&!authUser)piiNote=' · 이름·연락처로 찾으려면 출고 요청 탭에서 로그인해주세요.';
+    if((isPhone||isName)&&authUser){const nm=raw.replace(/\s+/g,'');const bn=n=>String(n||'').replace(/\s+/g,'').replace(/[-_.(#]*\d{1,2}\)?$/,'');
+      const okP=(...ps)=>ps.some(p=>{const d=String(p||'').replace(/\D/g,'');return d&&(dg.length<=4?d.endsWith(dg):d.includes(dg))});const okN=n=>bn(n)===nm;
+      const mP=p=>{const d=String(p||'').replace(/\D/g,'');return d.length>=8?d.slice(0,3)+'-****-'+d.slice(-4):'****'};
+      const tag=(n,p,src)=>SHIP.maskName(bn(n))+' · '+mP(p)+' ('+src+')';
+      try{const[rq,op]=await Promise.all([get(ref(fdb,ROOT+'/requests')),get(ref(fdb,ROOT+'/ordPii')).catch(()=>null)]);
+        Object.values(rq.val()||{}).forEach(r=>{if(!r||!r.id)return;if(isPhone?okP(r.phone,r.phone2):okN(r.name)){const t=tag(r.name,r.phone,'출고 요청 '+r.no);pii.set('req:'+r.id,t);if(r.cs&&r.cs.id){pii.set('cs:'+r.cs.id,t);pii.set('id:'+r.cs.id,t)}String(r.tracking||'').split(/[,\s]+/).filter(Boolean).forEach(k=>pii.set('trk:'+k.replace(/\D/g,''),t))}});
+        Object.entries((op&&op.val())||{}).forEach(([trk,v])=>{if(v&&(isPhone?okP(v.p,v.p2):okN(v.n)))pii.set('trk:'+trk,tag(v.n,v.p,'사방넷 주문'))})}
+      catch(e){piiNote=' · 이름·연락처 검색은 불러오지 못했어요.'}}
+    const piiOf=r=>pii.get('id:'+r.id)||(r.src&&pii.get(r.src))||[r.trk,r.shipTrk].map(x=>pii.get('trk:'+String(x||'').replace(/\D/g,''))).find(Boolean)||'';
+    const hits=all.filter(r=>norm(hay(r)).includes(q)||(pii.size&&piiOf(r))).sort((a,b)=>b.at-a.at);
     const tb=$('pBody');tb.replaceChildren();$('pWrap').hidden=!hits.length;
-    if(!hits.length){msg.textContent='"'+$('pq').value.trim()+'"에 맞는 기록이 없어요 ('+(days?'최근 '+$('pSpan').selectedOptions[0].text.replace('최근 ',''):'전체 기간')+').';return}
-    msg.textContent=hits.length+'건 찾았어요'+(hits.length>300?' (최근 300건만 보여요)':'')+'. 줄을 누르면 그 날짜 기록으로 가요.';
+    if(!hits.length){msg.textContent='"'+$('pq').value.trim()+'"에 맞는 기록이 없어요 ('+(days?'최근 '+$('pSpan').selectedOptions[0].text.replace('최근 ',''):'전체 기간')+').'+((isPhone||isName)&&authUser?' 이름·연락처는 재발송 30일·사방넷 주문 14일 안의 건만 찾을 수 있어요.':'')+piiNote;return}
+    msg.textContent=hits.length+'건 찾았어요'+(hits.length>300?' (최근 300건만 보여요)':'')+'. 줄을 누르면 그 날짜 기록으로 가요.'+(pii.size?' 이름·연락처로 찾은 건은 가려서 보여요 (재발송 30일·사방넷 주문 14일 안).':'')+piiNote;
     hits.slice(0,300).forEach(r=>{const t=new Date(r.at);const cs=r.kind==='cs';
       const tr=el('tr',{class:'pastrow'},[el('td',{class:'code',text:md(r.date)+' '+pad(t.getHours())+':'+pad(t.getMinutes())+(r.date.slice(0,4)!==today().slice(0,4)?' ('+r.date.slice(0,4)+')':'')}),
         el('td',{},[el('span',{class:'pill '+(KC[r.kind]||'o'),text:KN[r.kind]||r.kind})]),el('td',{text:whText(r)}),el('td',{text:r.reason}),
-        el('td',{},cs?[el('div',{text:csSum(r)})]:[el('div',{text:r.label}),el('div',{class:'code',text:r.code})]),
+        el('td',{},[...(cs?[el('div',{text:csSum(r)})]:[el('div',{text:r.label}),el('div',{class:'code',text:r.code})]),piiOf(r)?el('div',{class:'sub piihit',text:'고객: '+piiOf(r)}):null]),
         el('td',{class:'num',text:cs?'':String((r.qa||0)+(r.qb?' / 불용 '+r.qb:''))}),el('td',{text:memoText(r)}),el('td',{text:r.by||''}),el('td',{},[statusPill(r)])]);
       tr.onclick=()=>{$('day').value=r.date;$('fStat').value='';$('fText').value='';listenDay();$('logH').scrollIntoView({behavior:'smooth'})};
       tb.appendChild(tr)});
