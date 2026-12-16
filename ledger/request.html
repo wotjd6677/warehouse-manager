@@ -199,7 +199,7 @@ tr.pastrow{cursor:pointer}tr.pastrow:hover td{background:var(--soft)}
 .vtabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .vtabs button:focus-visible{outline:2px solid var(--accent,#2b5bd7);outline-offset:2px}
 body[data-view=flat] .vtabs{display:none}
-body[data-view=led] .v:not(.v-led),body[data-view=cs] .v:not(.v-cs),body[data-view=ship] .v:not(.v-ship),body[data-view=oos] .v:not(.v-oos),body[data-view=set] .v:not(.v-set){display:none!important}
+body[data-view=led] .v:not(.v-led),body[data-view=cs] .v:not(.v-cs),body[data-view=ship] .v:not(.v-ship),body[data-view=oos] .v:not(.v-oos),body[data-view=set] .v:not(.v-set),body[data-view=so] .v:not(.v-so){display:none!important}
 body[data-view=cs] .only-led,body[data-view=led] .only-cs{display:none!important}
 body[data-view=cs] #kindSeg{display:none}
 body[data-view=led] #kCs{display:none}body[data-view=led] #kindSeg{grid-template-columns:repeat(3,1fr)}
@@ -219,6 +219,20 @@ body:not([data-view=flat]) .sub.hint{display:none}
 .csord{white-space:pre-line}
 .sochips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.sochip{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}.sochip.on{background:#fde8e8;border-color:#e05a5a;font-weight:600}
 .oosedit{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.soadd{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;background:var(--soft)}.soeta{display:flex;gap:6px;align-items:center}.sot td{vertical-align:middle}.solate td{background:#fff4f4}.sopills{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.sqwrap{display:inline-flex;gap:4px;align-items:center}
+.pill.end{background:#3a3a3a;color:#fff}
+tr.soend td{color:#888}
+.rptab td{padding:4px 6px}
+tr.rpdone td{color:#999}
+tr.rpmine td{background:#fff8e1}
+.stk{display:block;font-size:12px;color:#2e7d32}
+.stk.out{color:#c62828;font-weight:600}
+.results li .stk{margin-top:1px}
+.pnin{margin-top:3px;width:100%;font-size:12px}
+.code.notrk{color:#c62828;font-weight:600}
+details.reqedit>summary{cursor:pointer;color:#1565c0;text-decoration:underline}
+details.reqedit.notrk>summary{color:#c62828;font-weight:700}
 
 </style></head><body><div class="wrap">
   <header>
@@ -436,7 +450,7 @@ const SHIP = (() => {
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0) && !it.part) continue;  // 0개여도 구성품을 적은 줄은 송장에 (CJ 프로그램이 수량 없으면 출력 안 해서 1로, 실제 구성품 수량은 C열 글자로)
       const csT = r.cs ? (/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] || '' : '';
-      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
+      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.pn || it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
@@ -448,7 +462,9 @@ const SHIP = (() => {
     const out = [];
     for (const r of aoa.slice(hi + 1)) {
       const t = String(r[c.t] || '').trim(); if (!t) continue;
-      out.push({ tracking: t, key: [c.e5 >= 0 ? r[c.e5] : '', c.ord >= 0 ? r[c.ord] : ''].map(x => String(x || '').trim()).filter(Boolean), name: c.name >= 0 ? String(r[c.name] || '').trim() : '', zip: c.zip >= 0 ? String(r[c.zip] || '').trim() : '', status: c.st >= 0 ? String(r[c.st] || '').trim() : '' });
+      /* 우리 주문번호(R1215-XXXX…)는 계정마다 기타4·기타5·고객주문번호 등 다른 칸으로 돌아옴 → 줄 전체에서 찾음 */
+      const keys = [c.e5 >= 0 ? r[c.e5] : '', c.ord >= 0 ? r[c.ord] : ''].concat(r.filter(v => /^\s*R\d{4}-[A-Z0-9]{4}/i.test(String(v || '')))).map(x => String(x || '').trim()).filter(Boolean);
+      out.push({ tracking: t, key: [...new Set(keys)], name: c.name >= 0 ? String(r[c.name] || '').trim() : '', zip: c.zip >= 0 ? String(r[c.zip] || '').trim() : '', status: c.st >= 0 ? String(r[c.st] || '').trim() : '' });
     }
     return out;
   }
