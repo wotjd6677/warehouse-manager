@@ -2232,13 +2232,15 @@ const SLACK = (() => {
   async function oosSet(x,st,how){setTimeout(oosRefocus,50);const fan={['oos/'+x.id+'/how']:how||null,['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
     try{await update(ref(fdb,ROOT),fan)}catch(e){oosMsg('저장하지 못했어요.',true)}}
   // 주문 다시 찾기: 품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾아 빈 칸만 채움
-  async function oosRefill(quiet){const L=oosAll.filter(x=>x.status==='wait'&&(!x.item||!x.phone||!x.name));let n=0;
+  async function oosRefill(quiet){const L=oosAll.filter(x=>x.status==='wait'&&(!x.item||!x.phone||!x.name||!x.ls));let n=0;
     for(const x of L){const r=await ordLookup(x.trk);if(!r)continue;const fan={},P='oos/'+x.id+'/';
-      if(r.lines.length){if(!x.item){fan[P+'item']=r.lines.map(l=>(x.wh==='2창고'&&l.l2?l.l2:l.label)+' × '+l.qty).join(', ');const ls=r.lines.map(l=>Object.assign({c:l.code,l:l.label,q:l.qty},l.l2?{l2:l.l2}:{}));fan[P+'ls']=ls;fan[P+'so']=ls.length===1?[ls[0].c]:[]}
+      if(r.lines.length){const ls=r.lines.map(l=>Object.assign({c:l.code,l:l.label,q:l.qty},l.l2?{l2:l.l2}:{}));
+        if(!x.item){fan[P+'item']=r.lines.map(l=>(x.wh==='2창고'&&l.l2?l.l2:l.label)+' × '+l.qty).join(', ');fan[P+'ls']=ls;fan[P+'so']=ls.length===1?[ls[0].c]:[]}
+        else if(!x.ls){/* 창고 엑셀로 들어온 건: 품명은 그대로 두고 상품코드만 붙임 (재고·입고예정 보이게). 품명 글자로 품절 상품 짐작 */const nz=t=>norm(String(t||'').replace(/^[A-Za-z0-9\- ]+\.\s*/,'').replace(/×\s*\d+/g,''));const it=nz(x.item);const m=ls.filter(l=>{const a=nz(l.l),b=nz(l.l2);return it&&(a.includes(it)||it.includes(a)||(b&&(b.includes(it)||it.includes(b))))});fan[P+'ls']=ls;fan[P+'so']=ls.length===1?[ls[0].c]:m.length===1?[m[0].c]:[]}
         if(!x.orderNo)fan[P+'orderNo']=[...new Set(r.lines.map(l=>l.pno||l.ono))].join(', ');if(!x.platform)fan[P+'platform']=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}
       if(!x.name&&r.name)fan[P+'name']=r.name;if(!x.phone&&r.phone)fan[P+'phone']=r.phone;
       if(Object.keys(fan).length){try{await update(ref(fdb,ROOT),fan);n++}catch(e){}}}
-    if(!quiet||n)oosMsg(L.length?'빈 칸이 있던 미출고 '+L.length+'건 중 '+n+'건을 사방넷 주문에서 채웠어요.'+(L.length>n?' 나머지는 아직 올린 주문에 없어요 — 주문을 올린 뒤 다시 누르거나 [수정]으로 넣어주세요.':''):'빈 칸이 있는 미출고 송장이 없어요.');return n}
+    if(!quiet||n)oosMsg(L.length?'빈 칸(품명·상품코드·받는 분)이 있던 미출고 '+L.length+'건 중 '+n+'건을 사방넷 주문에서 채웠어요.'+(L.length>n?' 나머지는 아직 올린 주문에 없어요 — 주문을 올린 뒤 다시 누르거나 [수정]으로 넣어주세요.':''):'빈 칸이 있는 미출고 송장이 없어요.');return n}
   window.__oosRefill=oosRefill;$('oosRefill').onclick=()=>oosRefill(false);
   // 수정: 사방넷에 없는 주문 등은 품명·받는 분·전화번호를 직접
   function oosEdit(x,acts){const mk=(v,ph,w)=>el('input',{type:'text',value:v||'',placeholder:ph,style:'width:'+w,'aria-label':ph});
