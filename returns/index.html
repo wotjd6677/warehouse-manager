@@ -228,7 +228,7 @@
   <div class="top">
     <div><h1>반품 양품화 · 입고</h1>
       <div class="sub">송장 찍어 조회 → 수량 확인 후 입고/불가 처리 · <span id="devTag" style="color:var(--blue)">이 기기: PC-1CO9</span>
-        · <span id="verTag" title="클릭하면 진단 정보" style="cursor:pointer;color:#8a93a5;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:11px">v2026-12-17a</span></div></div>
+        · <span id="verTag" title="클릭하면 진단 정보" style="cursor:pointer;color:#8a93a5;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:11px">v2026-12-17b</span></div></div>
     <div class="row">
       <button class="btn" id="labelBtn" style="background:#ffd84d;color:#000;border-color:#ffd84d">🏷 라벨 출력</button>
       <input type="date" id="dayDate" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:13px">
@@ -828,7 +828,7 @@ function key(it){return it.i+'|'+it.o+'|'+it.w}
 
 // ===== 버전 · 진단 =====
 // 현장에서 "그대로다"라고 할 때 구버전 캐시인지 실제 버그인지 즉시 가르기 위한 장치.
-const BUILD='2026-12-17a';
+const BUILD='2026-12-17b';
 window._errs=[];
 window.addEventListener('error',e=>{
   window._errs.push((e.message||'오류')+' @'+(e.filename||'').split('/').pop()+':'+(e.lineno||0));
@@ -3766,13 +3766,19 @@ function pmParseSheet(aoa){
   }
   return null;
 }
+// 사방넷 다운로드 파일은 시트 범위(!ref)가 A1:AC4처럼 잘못 적혀 있어 그대로 읽으면 데이터 행이 0개가 된다 → 실제 셀 기준으로 범위를 다시 잡음
+function pmFixRef(ws){
+  let mr=0,mc=0,any=false;
+  Object.keys(ws).forEach(k=>{ if(k[0]==='!')return; const a=XLSX.utils.decode_cell(k); if(a.r>mr)mr=a.r; if(a.c>mc)mc=a.c; any=true; });
+  if(any)ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:mr,c:mc}});
+}
 function pmReadFile(f){
   return new Promise(res=>{
     const rd=new FileReader();
     rd.onload=e=>{
       try{
         const wb=XLSX.read(e.target.result,{type:'array'}); const out=[];
-        wb.SheetNames.forEach(n=>{ const p=pmParseSheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false})); if(p)out.push(p); });
+        wb.SheetNames.forEach(n=>{ const ws=wb.Sheets[n]; pmFixRef(ws); const p=pmParseSheet(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false})); if(p)out.push(p); });
         res({name:f.name,parts:out});
       }catch(err){ res({name:f.name,parts:[],err:String(err)}); }
     };
