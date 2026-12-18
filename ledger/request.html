@@ -233,6 +233,7 @@ tr.rpmine td{background:#fff8e1}
 .code.notrk{color:#c62828;font-weight:600}
 details.reqedit>summary{cursor:pointer;color:#1565c0;text-decoration:underline}
 details.reqedit.notrk>summary{color:#c62828;font-weight:700}
+tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
 
 </style></head><body><div class="wrap">
   <header>
@@ -424,6 +425,8 @@ const SHIP = (() => {
           if (!map.has(key)) map.set(key, { src: 'gb:' + hash(key), extNo: '', orderer: '', name, phone, phone2: '', zip: '', addr, msg: '', items: [] });
           map.get(key).items.push({ ext: item, extName: item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { brand: v(r, c.brand), item, row: ri, cells: r.map(x => String(x ?? '')) } });
         }
+        // 같은 사람이라도 상품이 다르면 다른 요청 (공구 샘플을 여러 번 받는 분이 있음) — 받는 분 + 품목·수량까지 같아야 '이미 요청됨'
+        for (const [k, sh] of map) sh.src = 'gb:' + hash(k + '|' + sh.items.map(i => i.ext + '×' + i.qty).sort().join(','));
         if (logi) return { fmt: 'logi', label: '물류 엑셀 출고 양식', dest: '', purpose: '', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
         return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
@@ -833,10 +836,10 @@ function startReqApp(){
   function renderX(){if(!X)return;const tb=$('xBody');tb.replaceChildren();let ready=0,need=0,dup=0;
     X.ships.forEach(s=>{const ok=s.items.every(it=>it.code&&it.qty>0);if(s.dup)dup++;else if(s.include&&ok)ready++;else if(s.include)need++;
       s.items.forEach((it,j)=>{const cells=[];
-        if(j===0){const cb=el('input',{type:'checkbox','aria-label':'포함'});cb.checked=s.include;cb.disabled=!!s.dup;cb.onchange=()=>{s.include=cb.checked;renderX()};
+        if(j===0){const cb=el('input',{type:'checkbox','aria-label':'포함'});cb.checked=s.include;cb.title=s.dup?'이미 요청된 것으로 나와요 — 체크하면 그래도 다시 요청해요':'';cb.onchange=()=>{if(cb.checked&&s.dup){if(!confirm(s.name+' — 같은 받는 분·같은 상품으로 이미 요청된 기록이 있어요.\n정말 한 번 더 요청할까요? (같은 파일을 두 번 올린 거면 취소)')){cb.checked=false;return}s.dup=false;s.forced=true}s.include=cb.checked;renderX()};
           cells.push(el('td',{rowspan:String(s.items.length)},[cb]),el('td',{rowspan:String(s.items.length)},[el('div',{text:s.name}),el('div',{class:'code',text:(s.extNo?'DB '+s.extNo+' · ':'')+s.items.length+'개 품목'})]))}
         cells.push(el('td',{},[el('div',{text:it.extName}),it.ext!==it.extName?el('div',{class:'code',text:it.ext}):null]),el('td',{class:'num'},[String(it.qty),it.raw&&it.raw.boxes?el('div',{class:'code',text:it.raw.per+'×'+it.raw.boxes+(it.raw.unit||'')}):null]),el('td',{},[prodSelect(it)]));
-        if(j===0)cells.push(el('td',{rowspan:String(s.items.length)},[s.dup?el('span',{class:'pill done',text:'이미 요청됨'}):!ok?el('span',{class:'need',text:'상품 선택 필요'}):s.items.some(x=>x.how==='guess')?el('span',{class:'pill wait',text:'추천 연결 · 확인'}):el('span',{class:'pill i',text:'연결됨'})]));
+        if(j===0)cells.push(el('td',{rowspan:String(s.items.length)},[s.dup?el('span',{class:'pill done',text:'이미 요청됨 (체크하면 다시 요청)'}):!ok?el('span',{class:'need',text:'상품 선택 필요'}):s.items.some(x=>x.how==='guess')?el('span',{class:'pill wait',text:'추천 연결 · 확인'}):el('span',{class:'pill i',text:'연결됨'})]));
         tb.appendChild(el('tr',{class:(s.include&&!s.dup)?'':'skip'},cells))})});
     const L=X.fmt==='lotte';const u=L?'건':'명',w=L?'발주':'사람';
     $('xSum').textContent=(L?'요청할 발주 ':'요청할 사람 ')+ready+u+(need?' · 상품 선택이 필요한 '+w+' '+need+u:'')+(dup?' · 이미 요청된 '+w+' '+dup+u+' (자동 제외)':'')+(L&&need?' · 이름이 잘린 품목은 판매코드로 한 번만 골라주면 다음부터 자동이에요.':'');

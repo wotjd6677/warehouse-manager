@@ -703,6 +703,8 @@ const SHIP = (() => {
           if (!map.has(key)) map.set(key, { src: 'gb:' + hash(key), extNo: '', orderer: '', name, phone, phone2: '', zip: '', addr, msg: '', items: [] });
           map.get(key).items.push({ ext: item, extName: item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { brand: v(r, c.brand), item, row: ri, cells: r.map(x => String(x ?? '')) } });
         }
+        // 같은 사람이라도 상품이 다르면 다른 요청 (공구 샘플을 여러 번 받는 분이 있음) — 받는 분 + 품목·수량까지 같아야 '이미 요청됨'
+        for (const [k, sh] of map) sh.src = 'gb:' + hash(k + '|' + sh.items.map(i => i.ext + '×' + i.qty).sort().join(','));
         if (logi) return { fmt: 'logi', label: '물류 엑셀 출고 양식', dest: '', purpose: '', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
         return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
@@ -1160,7 +1162,9 @@ const SLACK = (() => {
   const lst=L=>L.map(x=>x.label+(x.part?' [구성품: '+x.part+']':'')+' × '+x.qty).join(', ');
   const csSum=r=>((r.items||[]).length?lst(r.items):'(상품 없음)')+((r.wrongItems||[]).length?' → 잘못 나감: '+r.wrongItems.map(x=>x.label+(x.part?' [구성품: '+x.part+' · 차감 없음]':'')).join(', '):r.wrongUnknown?' → 잘못 나간 상품 확인 못 함 (차감 없음)':'')+((r.sendItems||[]).length?' / 보낸 상품: '+lst(r.sendItems):'');
   const memoText=r=>[r.orderNo&&'주문 '+r.orderNo,r.trk&&'송장 '+r.trk,r.picker&&'피킹 '+r.picker,r.memo].filter(Boolean).join(' · ');
-  const csState=r=>[r.restock?'취소 입고':r.deduct?'재고 차감':'재고 변동 없음',r.shipReq?('택배 재발송 '+r.shipNo+(r.shipCanceled?' · 취소됨':r.shipTrk?' · '+r.shipTrk:' · 송장 대기')):''].filter(Boolean).join(' / ');
+  // 실란트 누락: 원래 상품은 그대로, 실란트픽스만 빠짐 → '실란트 차감'으로 구분
+  const sealOnly=r=>r.deduct&&(r.sendItems||[]).length>0&&(r.sendItems||[]).every(x=>x.code==='100107-0001');
+  const csState=r=>[r.restock?'취소 입고':sealOnly(r)?'실란트 차감':r.deduct?'재고 차감':'재고 변동 없음',r.shipReq?('택배 재발송 '+r.shipNo+(r.shipCanceled?' · 취소됨':r.shipTrk?' · '+r.shipTrk:' · 송장 대기')):''].filter(Boolean).join(' / ');
   // CS 기록 삭제: 택배 재발송 요청은 같이 취소, 미출고 목록에서도 빼요 (이미 발송된 재발송은 못 지워요)
   async function csDelete(r,del){const m=$('logMsg');const fail=t=>{m.className='msg err';m.textContent=t;del.dataset.arm='';del.textContent='삭제'};
     if(!authUser)return fail('택배 재발송·미출고가 걸린 CS 건은 로그인해야 지울 수 있어요 (맨 위 출고 요청 칸에서 로그인).');
@@ -1182,7 +1186,7 @@ const SLACK = (() => {
       m.className='msg'+(rq&&rq.status==='file'?' err':'');m.textContent='CS 기록을 삭제했어요.'+note}
     catch(e){fail('삭제하지 못했어요. 인터넷 연결을 확인해주세요.')}}
   function statusPill(r){
-    if(r.kind==='cs'){const w=el('div',{class:'csstat'});w.appendChild(el('span',{class:'pill '+(r.restock?'i':r.deduct?'o':'done'),text:r.restock?'취소 입고':r.deduct?'재고 차감':'변동 없음'}));
+    if(r.kind==='cs'){const w=el('div',{class:'csstat'});w.appendChild(el('span',{class:'pill '+(r.restock?'i':r.deduct?'o':'done'),text:r.restock?'취소 입고':sealOnly(r)?'실란트 차감':r.deduct?'재고 차감':'변동 없음'}));
       if(r.shipReq)w.appendChild(r.shipCanceled?el('span',{class:'pill done',text:'재발송 취소됨'}):el('span',{class:'pill '+(r.shipTrk?'i':'wait'),text:r.shipTrk?'재발송 '+r.shipTrk:'재발송 송장 대기'}));return w}
     return r.uploadedAt?el('span',{class:'pill done',text:'업로드 완료 '+pad(new Date(r.uploadedAt).getHours())+':'+pad(new Date(r.uploadedAt).getMinutes())}):el('span',{class:'pill wait',text:'업로드 전'});
   }
