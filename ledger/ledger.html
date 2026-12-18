@@ -747,7 +747,7 @@ const SHIP = (() => {
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0) && !it.part) continue;  // 0개여도 구성품을 적은 줄은 송장에 (CJ 프로그램이 수량 없으면 출력 안 해서 1로, 실제 구성품 수량은 C열 글자로)
       const csT = r.cs ? (/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] || '' : '';
-      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.pn || it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
+      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (r.cjTag ? '[' + r.cjTag + '] ' : '') + (it.pn || it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
@@ -894,7 +894,7 @@ function shipMatcher(products, byCode) {
     if (a) return { code: a.code, how: 'alias', cands: [a] };
     const model = it.raw && it.raw.model;
     if (model) { const m = n(model); const c = products.filter(p => n(p.option) === m || n(p.name).includes(m)); const base = c.filter(p => n(p.option) === m); const pick = base.length === 1 ? base : c; if (pick.length === 1) return { code: pick[0].code, how: 'model', cands: pick }; if (pick.length) return { code: '', how: '', cands: pick.slice(0, 12) }; }
-    const raw0 = String(it.extName || it.ext).replace(/^\(ZT\)/, '').replace(/무타공마켓|케리프/g, ' ');
+    const raw0 = String(fmt === 'orderSheet' ? (it.extName || '') + ' ' + (it.ext || '') : (it.extName || it.ext)).replace(/^\(ZT\)/, '').replace(/무타공마켓|케리프/g, ' ');
     const bg = t => { const o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
     const A = bg(n(raw0));
     const bsc = A.size < 2 ? [] : products.map(p => { const B = bg(n((p.alias || '') + (p.option || ''))); let k = 0; A.forEach(x => { if (B.has(x)) k++; }); return [k / A.size, p]; }).filter(x => x[0] >= 0.5).sort((x, y) => y[0] - x[0]);

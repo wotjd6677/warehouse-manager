@@ -311,6 +311,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
     <div id="xBox" hidden>
       <div class="form">
         <label for="xTitle">묶음 이름<input id="xTitle" type="text"></label>
+        <label for="xTag">송장 표시 (품목명 앞에 붙음)<input id="xTag" type="text" placeholder="예: 공구 → [공구] 상품명"></label>
         <label for="xMethod">배송 방식<select id="xMethod"><option value="parcel">택배</option><option value="quick">퀵</option><option value="bulk">대량 출고</option></select></label>
         <label for="xDest">받는 쪽<select id="xDest"></select></label>
         <label for="xPurpose">목적<select id="xPurpose"></select></label>
@@ -467,7 +468,7 @@ const SHIP = (() => {
     for (const r of reqs) for (const it of r.items) {
       const q = shipQty(it); if (!(q > 0) && !it.part) continue;  // 0개여도 구성품을 적은 줄은 송장에 (CJ 프로그램이 수량 없으면 출력 안 해서 1로, 실제 구성품 수량은 C열 글자로)
       const csT = r.cs ? (/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] || '' : '';
-      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (it.pn || it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
+      rows.push(['', '', (r.cs ? '[CS' + (csT ? ' ' + csT : '') + '] ' : '') + (r.cjTag ? '[' + r.cjTag + '] ' : '') + (it.pn || it.label || '') + (it.note ? ' (' + it.note + ')' : '') + (it.part ? ' / ' + it.part : ''), '', q > 0 ? q : 1, r.name || '', r.phone || '', r.phone2 || '', r.zip || '', r.addr || '', r.msg || '', r.purpose || '', r.no, [r.cs ? '[CS 재발송' + ((/^CS (.+?)(?: \(|$)/.exec(r.purpose || '') || [])[1] ? ' · ' + /^CS (.+?)(?: \(|$)/.exec(r.purpose)[1] : '') + ']' : '', r.cjMemo || '', it.part ? '구성품만: ' + it.part : ''].filter(Boolean).join(' '), '']);  // 구성품만 보낼 때는 관리자메모에
     }
     return rows;
   }
@@ -614,7 +615,7 @@ function shipMatcher(products, byCode) {
     if (a) return { code: a.code, how: 'alias', cands: [a] };
     const model = it.raw && it.raw.model;
     if (model) { const m = n(model); const c = products.filter(p => n(p.option) === m || n(p.name).includes(m)); const base = c.filter(p => n(p.option) === m); const pick = base.length === 1 ? base : c; if (pick.length === 1) return { code: pick[0].code, how: 'model', cands: pick }; if (pick.length) return { code: '', how: '', cands: pick.slice(0, 12) }; }
-    const raw0 = String(it.extName || it.ext).replace(/^\(ZT\)/, '').replace(/무타공마켓|케리프/g, ' ');
+    const raw0 = String(fmt === 'orderSheet' ? (it.extName || '') + ' ' + (it.ext || '') : (it.extName || it.ext)).replace(/^\(ZT\)/, '').replace(/무타공마켓|케리프/g, ' ');
     const bg = t => { const o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
     const A = bg(n(raw0));
     const bsc = A.size < 2 ? [] : products.map(p => { const B = bg(n((p.alias || '') + (p.option || ''))); let k = 0; A.forEach(x => { if (B.has(x)) k++; }); return [k / A.size, p]; }).filter(x => x[0] >= 0.5).sort((x, y) => y[0] - x[0]);
@@ -831,7 +832,7 @@ function startReqApp(){
     if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
     r.ships.forEach(s=>{s.include=true;s.items.forEach(it=>{const m=match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
     await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
-    X=r;X.file=f.name;X.pdf=pdfData;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
+    X=r;X.file=f.name;X.pdf=pdfData;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xTag').value=r.fmt==='orderSheet'?'공구':'';$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
     msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.'+(r.fmt==='logi'?' 받는 쪽·목적을 골라주세요.':''));$('xBox').hidden=false;renderX()};
   function prodSelect(it){
     const sel=el('select',{'aria-label':'사방넷 상품'});
@@ -862,7 +863,7 @@ function startReqApp(){
   $('xGo').onclick=async()=>{if(!X)return;const go=X.ships.filter(s=>s.include&&!s.dup);if(!go.length)return;$('xGo').disabled=true;
     const fan={},batch={id:'b'+Date.now(),title:$('xTitle').value.trim()||X.label,fmt:X.fmt,file:X.file||'',head:X.head||null};let n=0;
     for(const s of go){const id=SHIP.newId()+(n++);const now=Date.now();
-      fan['requests/'+id]={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method:$('xMethod').value,dest:$('xDest').value,purpose:$('xPurpose').value,orderNo:'',extNo:s.extNo||'',orderer:s.orderer||'',name:s.name,phone:s.phone||'',phone2:s.phone2||'',zip:s.zip||'',addr:s.addr||'',msg:s.msg||'',wish:s.wish||'',bulkRef:s.bulkRef||'',memo:'',batch,
+      fan['requests/'+id]={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method:$('xMethod').value,dest:$('xDest').value,purpose:$('xPurpose').value,orderNo:'',extNo:s.extNo||'',orderer:s.orderer||'',name:s.name,phone:s.phone||'',phone2:s.phone2||'',zip:s.zip||'',addr:s.addr||'',msg:s.msg||'',wish:s.wish||'',bulkRef:s.bulkRef||'',memo:'',batch,...($('xTag').value.trim()?{cjTag:$('xTag').value.trim()}:{}),
         items:s.items.map(it=>{const p=byCode.get(it.code);const o={code:it.code,label:label(p),qty:it.qty,raw:it.raw||null};const b=SHIP.normBrand(it.raw&&it.raw.brand);if(b)o.brand=b;return o}),wh:'',status:'req',src:s.src};
       fan['reqSrc/'+SHIP.fbKey(s.src)]=id;
       if(X.pdf){fan['reqPhotos/'+id+'/doc']={at:now,by:requester(),name:X.file||'발주서.pdf',data:X.pdf};fan['requests/'+id].docName=X.file||'발주서.pdf'}  // 발주서 원본 (박스에 붙일 출력용)
