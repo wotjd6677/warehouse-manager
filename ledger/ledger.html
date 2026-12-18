@@ -319,6 +319,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
   <section class="card oos v v-oos" id="oosCard" hidden aria-labelledby="oosH">
     <div class="wonhead"><h2 id="oosH">미출고(품절) 송장</h2><span class="sub" id="oosCnt"></span></div>
     <div class="uploads"><label class="btn" for="stkFile" title="사방넷 재고관리 > 재고현황조회 I > 검색 조건 비우고 전체 다운로드">사방넷 재고 올리기</label><input id="stkFile" type="file" accept=".xlsx,.xls" hidden><span class="sub" id="stkMeta">사방넷 재고 아직 안 올림</span><span class="sub">· 재고현황조회 I 전체 다운로드 파일 · 하루 한 번 (가용 재고 0 이하 = 품절로 표시)</span></div>
+    <div class="uploads"><label class="btn" for="clmFile" title="사방넷 C/S관리 > 클레임확인처리 > 다운로드">사방넷 클레임 올리기</label><input id="clmFile" type="file" accept=".xlsx,.xls" hidden><span class="sub" id="clmMeta">클레임 아직 안 올림</span><span class="sub">· 클레임확인처리 다운로드 파일 · 미출고 건에 취소·반품·교환 표시</span></div>
     <div class="uploads">
       <label class="btn" for="oosFile">창고 미출고 엑셀 올리기</label><input id="oosFile" type="file" accept=".xlsx,.xls" multiple hidden>
       <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">파일 이름으로 자동</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
@@ -333,6 +334,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
       <div class="seg scope" id="oosWhF" role="group" aria-label="창고" style="grid-template-columns:repeat(4,auto)"><button type="button" data-w="" aria-pressed="true">전체 창고</button><button type="button" data-w="1창고" aria-pressed="false">1창고</button><button type="button" data-w="2창고" aria-pressed="false">2창고</button><button type="button" data-w="3창고" aria-pressed="false">3창고</button></div>
       <div class="seg k3 scope" id="oosView" role="group" aria-label="보기"><button type="button" data-v="list" aria-pressed="true">송장별</button><button type="button" data-v="item" aria-pressed="false">제품별</button><button type="button" data-v="day" aria-pressed="false">일자별</button></div>
       <input id="oosQ" type="search" placeholder="송장번호·이름·품명 찾기" style="width:200px" aria-label="미출고 송장 찾기">
+      <label class="chk sub" for="oosClm"><input type="checkbox" id="oosClm"> 취소·반품 클레임만</label>
       <select id="oosDaySel" style="width:auto" aria-label="날짜 고르기" title="송장별·제품별 모두 이 날짜만 보여요"></select>
       <button class="row-del" id="oosDayX" type="button" hidden></button>
       <button class="btn ghost small" id="oosRefill" type="button" title="품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾기">주문 다시 찾기</button>
@@ -2128,10 +2130,35 @@ const SLACK = (() => {
   const oosWhOf=name=>/3\s*창고/.test(name)?'3창고':/블루|2\s*창고/.test(name)?'2창고':/1\s*창고/.test(name)?'1창고':'';
   function startOos(){
     $('oosCard').hidden=false;
-    startRp();
+    startRp();startClaim();
     onValue(ref(fdb,ROOT+'/oos'),sn=>{const v=sn.val()||{};oosAll=Object.values(v).filter(x=>x&&x.trk);oosPurge();renderOos()},()=>{$('oosMsg').className='msg err';$('oosMsg').textContent='미출고 목록을 불러오지 못했어요. (Firebase 규칙에 ledger/oos 가 들어갔는지 확인)'});
   }
   // ===== 대체송장: CS가 송장번호·고칠 내용을 남기면 창고가 CJ 프로그램에서 다시 뽑고 [출력함] =====
+  // ===== 사방넷 클레임 (C/S관리 > 클레임확인처리 > 다운로드): 미출고 건에 취소·반품·교환 상태 붙이기 =====
+  //  이름·전화·주소 칸은 읽지 않음. 송장·주문번호·클레임구분·주문상태·접수/완료일시·사유만 저장 (90일 지나면 지움)
+  let claimIdx=new Map(),claimN=0;
+  const clmOf=x=>{if(!claimIdx.size||!x)return null;const ks=[String(x.trk||'').replace(/\D/g,''),...String(x.orderNo||'').split(/[,\s]+/).filter(Boolean).flatMap(o=>['o'+o,'p'+o])];for(const k of ks){const c=claimIdx.get(k);if(c)return c}return null};
+  function startClaim(){onValue(ref(fdb,ROOT+'/claim'),sn=>{const v=sn.val()||{};claimIdx=new Map();const L=Object.values(v).filter(Boolean).sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));claimN=L.length;
+      L.forEach(c=>{[c.trk,c.ono&&'o'+c.ono,c.pno&&'p'+c.pno].filter(Boolean).forEach(k=>claimIdx.set(k,c))});  // 같은 주문에 클레임이 여러 개면 최근 것
+      const lim=Date.now()-90*864e5,fan={};Object.entries(v).forEach(([k,c])=>{if(c&&c.up<lim)fan['claim/'+k]=null});if(Object.keys(fan).length)update(ref(fdb,ROOT),fan).catch(()=>{});
+      clmMetaText();try{renderOos()}catch(e){}},()=>{const m=$('clmMeta');if(m)m.textContent='클레임을 불러오지 못했어요 (Firebase 규칙에 ledger/claim 확인)'});
+    onValue(ref(fdb,ROOT+'/claimMeta'),sn=>{claimMeta=sn.val();clmMetaText()},()=>{})}
+  let claimMeta=null;
+  function clmMetaText(){const m=$('clmMeta');if(!m)return;const w=oosAll.filter(x=>x.status==='wait'&&clmOf(x)).length;
+    m.textContent=(claimMeta?'클레임 기준: '+md(ymd(new Date(claimMeta.at)))+' '+String(new Date(claimMeta.at).getHours()).padStart(2,'0')+':'+String(new Date(claimMeta.at).getMinutes()).padStart(2,'0'):'클레임 아직 안 올림')+(w?' · 미출고 중 클레임 '+w+'건':'')}
+  async function claimUpload(f){let wb;try{wb=XLSX.read(await f.arrayBuffer(),{type:'array'})}catch(e){return oosMsg('파일을 읽지 못했어요.',true)}
+    const aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});const hi=aoa.findIndex(r=>r.map(x=>String(x).trim()).includes('클레임구분'));
+    if(hi<0)return oosMsg("사방넷 'C/S관리 > 클레임확인처리' 다운로드 파일이 아니에요 (클레임구분 칸이 없어요).",true);
+    const H=aoa[hi].map(x=>String(x).replace(/\s+/g,'').trim()),ix=n=>H.indexOf(n),ixs=(...ns)=>{for(const n of ns){const i=H.findIndex(h=>h.startsWith(n));if(i>=0)return i}return -1};
+    const c={ono:ix('사방넷주문번호'),pno:ix('쇼핑몰주문번호'),mall:ix('쇼핑몰명'),trk:ixs('주문송장번호'),k:ix('클레임구분'),st:ix('주문상태'),at:ix('접수일시'),done:ix('완료일시'),why:ixs('쇼핑몰클레임내용','사유'),p1:ix('사방넷품번코드'),p2:ix('사방넷단품코드'),al:ix('옵션별칭'),no:ix('클레임순번')};
+    const V=(r,i)=>i>=0?String(r[i]??'').trim():'',dt=t=>/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,16):'';const fan={},now=Date.now();let n=0;
+    aoa.slice(hi+1).forEach((r,ri)=>{const ono=V(r,c.ono),k=V(r,c.k);if(!ono||!k)return;const trk=V(r,c.trk).replace(/\D/g,'');const id=(trk||'o'+ono)+'_'+(V(r,c.no).replace(/\W/g,'')||ri);
+      const p1=V(r,c.p1),p2=V(r,c.p2);fan['claim/'+id]={ono,pno:V(r,c.pno),mall:V(r,c.mall),trk,k,st:V(r,c.st),at:dt(V(r,c.at)),done:dt(V(r,c.done)),why:V(r,c.why).slice(0,80),code:p1&&p2?p1+'-'+p2:'',al:V(r,c.al).slice(0,60),up:now};n++});
+    if(!n)return oosMsg('파일에 클레임 줄이 없어요.',true);
+    fan.claimMeta={at:now,by:byName(),n,file:f.name};
+    try{await update(ref(fdb,ROOT),fan);const w=oosAll.filter(x=>x.status==='wait'&&clmOf(x)).length;oosMsg('클레임 '+n+'건을 올렸어요. 미출고 중 클레임이 있는 건 '+w+'건 — [취소·반품 클레임만]을 체크하면 모아 볼 수 있어요.')}catch(e){oosMsg('저장하지 못했어요. (Firebase 규칙에 ledger/claim 이 들어갔는지 확인)',true)}}
+  $('clmFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)claimUpload(f)};
+  $('oosClm').onchange=()=>renderOos();
   let rpAll=[];const rpMsg=(t,e)=>{$('rpMsg').className='msg'+(e?' err':'');$('rpMsg').textContent=t};
   function startRp(){$('rpCard').hidden=false;onValue(ref(fdb,ROOT+'/reprint'),sn=>{rpAll=Object.values(sn.val()||{}).filter(x=>x&&x.trk);
       const lim=Date.now()-30*864e5,fan={};rpAll.forEach(x=>{if(x.status==='done'&&x.doneAt<lim)fan['reprint/'+x.id]=null});if(Object.keys(fan).length)update(ref(fdb,ROOT),fan).catch(()=>{});renderRp()},
@@ -2166,7 +2193,7 @@ const SLACK = (() => {
   // 처리 상태: 출고됨 / 선출고 / 교환 출고 / 취소됨 (+ 옵션 교환 표시)
   const oosStText=x=>x.status==='wait'?'미출고':x.status==='shipped'?({pre:'선출고',swap:'교환 출고'}[x.how]||'출고됨'):'취소됨';
   const oosMsg=(t,err)=>{const m=$('oosMsg');m.className='msg'+(err?' err':'');m.textContent=t};
-  const oosShown=()=>{const q=norm($('oosQ').value);return oosAll.filter(x=>(oosTab==='all'||(oosTab==='wait'?x.status==='wait':x.status!=='wait'))&&(!oosWhSel||x.wh===oosWhSel)&&(!oosDay||x.day===oosDay)&&(!q||norm([x.trk,x.name,x.item,x.platform,x.orderNo].join(' ')).includes(q))).sort((a,b)=>b.at-a.at)};
+  const oosShown=()=>{const q=norm($('oosQ').value),oc=$('oosClm')&&$('oosClm').checked;return oosAll.filter(x=>(!oc||clmOf(x))&&(oosTab==='all'||(oosTab==='wait'?x.status==='wait':x.status!=='wait'))&&(!oosWhSel||x.wh===oosWhSel)&&(!oosDay||x.day===oosDay)&&(!q||norm([x.trk,x.name,x.item,x.platform,x.orderNo].join(' ')).includes(q))).sort((a,b)=>b.at-a.at)};
   // 올린 파일별로 한 번에 지우기 (잘못 올렸거나 시험으로 올렸을 때)
   function renderOosFiles(){const box=$('oosFiles');box.replaceChildren();const g=new Map();
     oosAll.filter(x=>String(x.src||'').startsWith('file:')).forEach(x=>{const k=x.src+'|'+x.day;if(!g.has(k))g.set(k,{src:x.src,day:x.day,wh:x.wh,ids:[],at:x.at});const o=g.get(k);o.ids.push(x.id);if(x.at>o.at)o.at=x.at});
@@ -2177,7 +2204,7 @@ const SLACK = (() => {
       box.appendChild(el('div',{class:'oosfile'},[el('span',{class:'code',text:md(o.day)+' · '+o.wh}),el('span',{text:' '+o.src.slice(5)+' '}),b]))})}
   // 줄에서 버튼을 누른 뒤에도 바코드 스캐너가 바로 송장칸에 찍히게
   const oosRefocus=()=>{const a=document.activeElement;if(document.body.dataset.view!=='oos'&&document.body.dataset.view!=='flat')return;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT')&&a.id!=='oosScan')return;setTimeout(()=>$('oosScan').focus(),0)};
-  function renderOos(){renderOosFiles();
+  function renderOos(){renderOosFiles();try{clmMetaText()}catch(e){}
     const w=oosAll.filter(x=>x.status==='wait');const c={};w.forEach(x=>{c[x.wh||'창고 미정']=(c[x.wh||'창고 미정']||0)+1});
     $('oosCnt').textContent=w.length?'미출고 '+w.length+'건 ('+Object.keys(c).sort().map(k=>k+' '+c[k]).join(' · ')+')':'미출고 없음';
     document.querySelectorAll('#oosTab button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===oosTab));
@@ -2197,7 +2224,7 @@ const SLACK = (() => {
         const be=B('수정');be.onclick=()=>oosEdit(x,acts);
         b1.onclick=()=>oosSet(x,'shipped',x.swapFrom?'swap':'');bp.onclick=()=>oosSet(x,'shipped','pre');b2.onclick=()=>oosSet(x,'cancel');bs.onclick=()=>oosSwap(x,acts);if(x.smsAt){const bu=B('문자 표시 취소');bu.onclick=()=>update(ref(fdb,ROOT),{['oos/'+x.id+'/smsAt']:null,['oos/'+x.id+'/smsBy']:null}).then(()=>oosMsg(x.trk+' 문자 보냄 표시를 지웠어요.')).catch(()=>oosMsg('저장하지 못했어요.',true));acts.append(bu)}acts.append(be,b1,bp,bs,b2,dx)}
       else{const u=el('button',{type:'button',class:'row-del',text:'되돌리기'});u.onclick=()=>oosSet(x,'wait');acts.append(u,dx)}
-      const st=el('span',{},[x.status==='wait'?el('span',{class:'pill wait',text:'미출고'}):el('span',{class:'pill '+(x.status==='shipped'?'i':'done'),text:oosStText(x)+(x.doneAt?' '+md(ymd(new Date(x.doneAt))):'')}),x.swapFrom?el('span',{class:'pill c',text:'옵션 교환',title:'원래: '+x.swapFrom}):null,x.smsAt?el('span',{class:'pill i',text:'문자 '+md(ymd(new Date(x.smsAt))),title:'문자 보냄 '+(x.smsBy||'')}):null]);
+      const cl=clmOf(x);const st=el('span',{},[cl?el('span',{class:'pill '+(/취소/.test(cl.k)?'urgent':/반품/.test(cl.k)?'end':'c'),text:cl.k+(cl.done?' 완료 '+md(cl.done.slice(0,10)):cl.at?' '+md(cl.at.slice(0,10)):''),title:[cl.st&&'주문상태: '+cl.st,cl.why].filter(Boolean).join(' · ')}):null,x.status==='wait'?el('span',{class:'pill wait',text:'미출고'}):el('span',{class:'pill '+(x.status==='shipped'?'i':'done'),text:oosStText(x)+(x.doneAt?' '+md(ymd(new Date(x.doneAt))):'')}),x.swapFrom?el('span',{class:'pill c',text:'옵션 교환',title:'원래: '+x.swapFrom}):null,x.smsAt?el('span',{class:'pill i',text:'문자 '+md(ymd(new Date(x.smsAt))),title:'문자 보냄 '+(x.smsBy||'')}):null]);
       tb.appendChild(el('tr',{},[el('td',{class:'code',text:md(x.day)}),el('td',{text:x.wh||'—'}),el('td',{},[x.ls&&(x.ls.length>1||x.ls[0].q>1)&&x.status==='wait'?el('div',{class:'sochips'},[el('span',{class:'sub',text:oosNeedPick(x)?'품절 상품을 눌러 고르세요:':'품절 상품 · 수량:'}),...x.ls.map(l=>{const on=(x.so||[]).includes(l.c);const b=el('button',{type:'button',class:'sochip'+(on?' on':''),text:l.l+' × '+l.q,'aria-pressed':String(on)});b.onclick=()=>{const so=new Set(x.so||[]);on?so.delete(l.c):so.add(l.c);update(ref(fdb,ROOT),{['oos/'+x.id+'/so']:[...so]}).then(oosRefocus).catch(()=>oosMsg('저장하지 못했어요.',true))};b.tabIndex=-1;b.onmousedown=e=>e.preventDefault();
           if(!on)return b;const sq=(x.sq&&x.sq[l.c])||l.q;const qi=el('input',{type:'number',min:'1',max:String(l.q),value:String(sq),style:'width:52px','aria-label':'품절 수량',title:'주문 '+l.q+'개 중 품절 수량'});
           qi.onchange=()=>{let v=Math.max(1,Math.min(l.q,parseInt(qi.value,10)||l.q));update(ref(fdb,ROOT),{['oos/'+x.id+'/sq/'+l.c]:v===l.q?null:v}).then(oosRefocus).catch(()=>oosMsg('저장하지 못했어요.',true))};
