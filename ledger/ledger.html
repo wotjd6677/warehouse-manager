@@ -660,7 +660,7 @@ const SHIP = (() => {
   const DESTS = {
     hq:         { label: '본사', purposes: [['본사 사용·확인', '본사 사용'], ['샘플 검수', '샘플'], ['촬영·콘텐츠', '본사 사용'], ['행사·전시', '본사 사용'], ['영업·거래처 제안', '샘플'], ['기타', '기타']] },
     influencer: { label: '인플루언서·업체', purposes: [['샘플', '샘플'], ['공동구매 샘플', '샘플'], ['협찬', '협찬'], ['리뷰이벤트', '리뷰이벤트'], ['기타', '기타']] },
-    customer:   { label: '고객', purposes: [['개별 구매', '개별 구매'], ['케리프 폐쇄몰', '케리프 폐쇄몰'], ['기타', '기타']] },
+    customer:   { label: '고객', purposes: [['개별 구매', '개별 구매'], ['케리프 폐쇄몰', '케리프 폐쇄몰'], ['케리프 공동구매', '케리프 공동구매'], ['기타', '기타']] },
     vendor:     { label: '거래처', purposes: [['외부 발주', '외부 발주(하이마트·롯데마트 등)'], ['거래처 샘플', '샘플'], ['기타', '기타']] }
   };
   const reasonFor = (dest, purpose) => { const d = DESTS[dest]; const p = d && d.purposes.find(x => x[0] === purpose); return p ? p[1] : '기타'; };
@@ -710,6 +710,20 @@ const SHIP = (() => {
         if (logi) return { fmt: 'logi', label: '물류 엑셀 출고 양식', dest: '', purpose: '', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
         return { fmt: 'groupbuy', label: '공동구매 양식', dest: 'influencer', purpose: '공동구매 샘플', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
+      // 케리프 공구 양식 (주문서확인처리 '창고 나뉜 양식') (셀러명·주문번호·상품명·품목명·수량·수취인…) — 케리프 발주서 등
+      if (ix('수취인명') >= 0 && ix('품목명') >= 0 && H.some(h => h.startsWith('수취인주소'))) {
+        const c = { seller: ix('셀러명'), ono: ix('주문번호'), pname: ix('상품명'), item: ix('품목명'), qty: ix('수량'), name: ix('수취인명'), p1: ix('수취인전화번호1'), p2: ix('수취인전화번호2'), zip: H.findIndex(h => h.startsWith('수취인우편번호')), addr: H.findIndex(h => h.startsWith('수취인주소')), msg: ix('배송메세지') };
+        const map = new Map();
+        for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
+          const name = v(r, c.name), item = v(r, c.item) || v(r, c.pname); if (!name || !item) continue;
+          const ono = v(r, c.ono), key = ono || (name + '|' + v(r, c.p1) + '|' + v(r, c.addr));
+          if (!map.has(key)) map.set(key, { src: '', extNo: ono, orderer: '', name, phone: v(r, c.p1), phone2: v(r, c.p2), zip: v(r, c.zip), addr: v(r, c.addr), msg: v(r, c.msg), items: [] });
+          map.get(key).items.push({ ext: item, extName: v(r, c.pname) || item, qty: parseInt(v(r, c.qty), 10) || 1, raw: { seller: v(r, c.seller), pname: v(r, c.pname), item, row: ri, cells: r.map(x => String(x ?? '')) } });
+        }
+        // 주문번호가 있으면 그걸로, 없으면 받는 분 + 품목·수량으로 '이미 요청됨' 판단
+        for (const [k, sh] of map) sh.src = 'os:' + hash(k + '|' + sh.items.map(i => i.ext + '×' + i.qty).sort().join(','));
+        return { fmt: 'orderSheet', label: '케리프 공구 양식', dest: 'customer', purpose: '케리프 공동구매', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
+      }
       if (ix('DB번호') >= 0 && ix('수령인') >= 0) {
         const c = { db: ix('DB번호'), pname: ix('상품명'), model: ix('모델명'), opt: ix('옵션'), abbr: ix('상품약어'), ocode: ix('옵션코드'), name: ix('수령인'), p1: ix('연락처1'), p2: ix('연락처2'), zip: ix('우편번호'), addr: ix('주소'), qty: ix('수량'), msg: ix('배송메세지'), orderer: ix('주문자') };
         const map = new Map();
@@ -755,7 +769,7 @@ const SHIP = (() => {
   function replyAoa(fmt, reqs, head) {
     const its = []; for (const r of reqs) for (const it of r.items || []) its.push({ r, it });
     if (head && head.length && its.length && its.every(x => x.it.raw && Array.isArray(x.it.raw.cells))) {
-      const H = head.map(h => clean(h)); const tCol = H.findIndex(h => /운송장번호|송장번호/.test(h)); const cCol = H.indexOf('택배사');
+      const H = head.map(h => clean(h)); const tCol = H.findIndex(h => /운송장번호|송장번호/.test(h)); const cCol = H.findIndex(h => h === '택배사' || h === '배송사');
       const qCol = H.findIndex(h => h === '내품수량' || h === '수량');
       const partialAny = its.some(x => shipQty(x.it) < x.it.qty);
       const out = [head.slice().concat(tCol < 0 ? ['송장번호'] : [], partialAny ? ['실제 출고 수량'] : [])];
@@ -972,7 +986,7 @@ const SLACK = (() => {
   // 사유: [묶음, [사유...]]
   const RG={
     out:[['CS 대응',['교환 출고','재출고(불량·파손)','재출고(오배송·누락)','재출고(사고처리)','구성품 출고']],
-         ['판매',['개별 구매','원룸 출고','케리프 폐쇄몰','외부 발주(하이마트·롯데마트 등)']],
+         ['판매',['개별 구매','원룸 출고','케리프 폐쇄몰','케리프 공동구매','외부 발주(하이마트·롯데마트 등)']],
          ['본사·마케팅',['본사 사용','샘플','협찬','리뷰이벤트']],
          ['재고 정정',['매핑오류 정정','폐기']],
          ['그 밖',['기타']]],
