@@ -1992,6 +1992,9 @@ const SLACK = (() => {
       else form.append(inp('trk','송장번호 (CJ 결과 파일 대신 직접 넣을 때 · 여러 개면 쉼표로)',r.prog?'':r.tracking));
       form.append(inp('smemo','발송 메모 (본사에 보임, 선택)',r.shipMemo));
       box.appendChild(form);
+      // 창고가 여럿인 요청: 직접 [발송 완료] 할 때 어느 창고 몫인지 고르기 (다른 창고 몫까지 같이 완료되지 않게). 이 PC 창고 몫이 기본으로 체크
+      {const OU=openUnits(r);if(viaCj(r)&&OU.length>1){f.units=OU.map(u=>{const c=el('input',{type:'checkbox'});c.checked=!!myWh()&&siteU(u)===myWh();c.disabled=locked;c.dataset.u=u;return c});
+        box.appendChild(el('div',{class:'uploads'},[el('b',{text:'발송 완료할 창고'}),el('span',{class:'sub',text:'(직접 완료할 때 · 다른 창고 몫은 그 창고에서)'}),...f.units.map(c=>el('label',{class:'chk sub'},[c,' '+c.dataset.u]))]))}}
       // 검수 사진
       const ph=el('div',{class:'uploads'});const pf=el('input',{type:'file',accept:'image/*,.heic,.heif',multiple:'',hidden:'',id:'ph_'+r.id});
       ph.append(el('label',{class:'btn ghost small',for:'ph_'+r.id,text:'검수 사진 올리기'}),pf,el('span',{class:'sub',text:r.photoCount?'올린 사진 '+r.photoCount+'장':'샘플은 MD파트가 검수 사진을 확인해요.'}));
@@ -2043,9 +2046,10 @@ const SLACK = (() => {
       const patch=infoPatch(r,f);
       if(r.method==='quick'){const q=patch.quick,m=[];if(!q.driver)m.push('기사님 연락처');if(!q.depart)m.push('출발 시간');if(!q.vehicle)m.push('차량');if(m.length)return sMsg('채워야 할 것: '+m.join(', '),true)}
       if(r.method==='bulk'&&!patch.bulk.how)return sMsg('출고 방식(택배·화물·직납)을 넣어주세요.',true);
-      if(r.method==='parcel'&&!patch.tracking&&openUnits(r).some(u=>!trkOf(r,u))){if(noTrkArm!==r.id){noTrkArm=r.id;setTimeout(()=>{if(noTrkArm===r.id)noTrkArm=''},6000);return sMsg('송장번호가 비어 있어요. 송장번호 칸에 넣거나 CJ 결과 파일을 올려주세요. 그래도 송장 없이 완료하려면 [발송 완료]를 한 번 더 누르세요.',true)}noTrkArm=''}
-      const fan={},date=today();const n=sentFan(r,openUnits(r),{},patch,fan,date);
-      try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+' 발송 완료. '+(n?'기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.':'재고 차감 없는 CS 건이라 기록부 출고는 안 남겨요.'));SLACK.sent(Object.assign({},r,patch),true,fan['requests/'+r.id+'/tracking']||'');if($('day').value!==date){$('day').value=date;listenDay()}}
+      const U=f.units?f.units.filter(c=>c.checked).map(c=>c.dataset.u):openUnits(r);if(!U.length)return sMsg('발송 완료할 창고를 골라주세요. (다른 창고 몫은 그 창고에서 완료해요)',true);
+      if(r.method==='parcel'&&!patch.tracking&&U.some(u=>!trkOf(r,u))){if(noTrkArm!==r.id){noTrkArm=r.id;setTimeout(()=>{if(noTrkArm===r.id)noTrkArm=''},6000);return sMsg('송장번호가 비어 있어요. 송장번호 칸에 넣거나 CJ 결과 파일을 올려주세요. 그래도 송장 없이 완료하려면 [발송 완료]를 한 번 더 누르세요.',true)}noTrkArm=''}
+      const fan={},date=today();const n=sentFan(r,U,{},patch,fan,date);
+      try{await update(ref(fdb,ROOT),fan);openId='';sMsg(r.no+(f.units?' '+U.join(', '):'')+' 발송 완료. '+(n?'기록부 출고 '+n+'건이 오늘 기록에 들어갔어요.':'재고 차감 없는 CS 건이라 기록부 출고는 안 남겨요.'));SLACK.sent(Object.assign({},r,patch),true,fan['requests/'+r.id+'/tracking']||'');if($('day').value!==date){$('day').value=date;listenDay()}}
       catch(e){sMsg('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.',true)}
     }
     // CJ 등록 파일: 실제 출고 창고(1·2·3창고)마다 따로 (송장 출력 작업자가 달라서). 한 요청에 창고가 여럿이면 창고마다 송장이 따로 나가요
@@ -2082,7 +2086,7 @@ const SLACK = (() => {
       if(own||btn.dataset.arm==='1'){delete btn.dataset.arm;btn.classList.remove('armed');return fn()}
       btn.dataset.arm='1';btn.classList.add('armed');const old=btn.textContent;btn.textContent=label+' 파일이에요 — 맞으면 한 번 더 누르세요';
       setTimeout(()=>{if(btn.dataset.arm==='1'){delete btn.dataset.arm;btn.classList.remove('armed');renderShip()}},4000)};
-    $('cjDl').onclick=()=>cjGet(SITES);
+    $('cjDl').onclick=()=>{if(!myWh()&&!confirm('이 PC 창고가 안 정해져 있어요.\n이대로 [전체 한 번에] 받으면 1·2·3창고 몫이 모두 \'송장 출력 중\'으로 바뀌어서, 다른 창고에서 그 파일을 받을 수 없게 돼요.\n\n창고 PC라면 [취소] 후 위의 \'이 PC 창고\'를 먼저 골라주세요.\n(본사에서 전 창고 파일을 일부러 받는 거면 [확인])')){$('myWh').focus();return}cjGet(SITES)};
     SITES.forEach(s=>{$('cjDl'+s[0]).onclick=()=>cjGet([s]);$('cjRe'+s[0]).onclick=guard($('cjRe'+s[0]),s,()=>cjRe([s]))});
     async function cjRe(sites){const names=[];for(const u of sites.flatMap(unitsIn)){const list=reqs.filter(r=>fileIn(r,u)).sort((a,b)=>a.at-b.at);if(!list.length)continue;names.push(...await cjDownload(list,u));await new Promise(res=>setTimeout(res,600))}
       if(names.length)sMsg(names.join(', ')+' 파일을 다시 받았어요. 이미 CJ에 올린 건이면 중복 등록하지 않게 주의하세요.')}
