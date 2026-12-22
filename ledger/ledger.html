@@ -235,6 +235,12 @@ details.reqedit>summary{cursor:pointer;color:#1565c0;text-decoration:underline}
 details.reqedit.notrk>summary{color:#c62828;font-weight:700}
 tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
 
+
+/* 미출고 표: 버튼 칸을 오른쪽에 붙여서 가로 스크롤 없이도 보이게 */
+table.oost td.acts,table.oost th:last-child{position:sticky;right:0;background:#fff;z-index:1;box-shadow:-6px 0 8px -6px rgba(0,0,0,.18)}
+table.oost thead th:last-child{background:inherit}
+table.oost td.acts{min-width:118px}
+table.oost td.acts .row-del{display:block;width:100%;margin:2px 0;text-align:left}
 </style></head><body><div class="wrap">
   <header>
     <div>
@@ -345,7 +351,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
       <button class="btn ghost small" id="oosBulkUndo" type="button" hidden>방금 일괄 처리 되돌리기</button>
     </div>
     <div class="tablewrap" id="oosGWrap" hidden><table class="oosg"><thead id="oosGHead"></thead><tbody id="oosGBody"></tbody></table></div>
-    <div class="tablewrap" id="oosLWrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th></th></tr></thead><tbody id="oosBody"></tbody></table></div>
+    <div class="tablewrap" id="oosLWrap"><table class="ptable oost"><thead><tr><th>등록일</th><th>창고</th><th>품명</th><th>송장번호</th><th>플랫폼</th><th>받는 분</th><th>상태</th><th>처리</th></tr></thead><tbody id="oosBody"></tbody></table></div>
     <div class="msg" id="oosMsg"></div>
     <details class="settings" id="smsTplW" hidden><summary>품절 문자 문구 (알리고 저장 문구 · 제품별 보기에서 골라 [문구 복사])</summary>
       <p class="sub">문구의 첫 <b>[  ]</b> 또는 <b>[000]</b> 자리에 제품 이름이 들어가요. 입고일 같은 나머지 빈칸은 복사 후 알리고에서 채워주세요.</p>
@@ -2251,7 +2257,8 @@ const SLACK = (() => {
   // 제품별 / 일자별 묶어 보기 — 줄을 누르면 그 제품·날짜의 송장 목록으로
   // 품절 상품: 합포장이면 어느 상품이 품절인지 골라야 제품별로 묶임
   const oosNeedPick=x=>x.ls&&x.ls.length>1&&!(x.so&&x.so.length);
-  const oosProds=x=>{if(x.ls&&x.ls.length){if(x.so&&x.so.length)return x.ls.filter(l=>x.so.includes(l.c)).map(l=>l.l);if(x.ls.length===1)return[x.ls[0].l];return['(품절 상품 선택 필요)']}return[x.item||'(품명 없음)']};
+  const OOS_PICK='(품절 상품 고르기) ';  // 합포장인데 어느 상품이 품절인지 안 고른 건 — 상품 조합별로 묶음
+  const oosProds=x=>{if(x.ls&&x.ls.length){if(x.so&&x.so.length)return x.ls.filter(l=>x.so.includes(l.c)).map(l=>l.l);if(x.ls.length===1)return[x.ls[0].l];return[OOS_PICK+[...new Set(x.ls.map(l=>custName(l.l)))].sort().join(' + ')]}return[x.item||'(품명 없음)']};
   const custName=l=>String(l||'').replace(/^[A-Za-z]?\d{0,3}[-A-Za-z0-9]*\.\s*/,'').replace(/^\d\s+/,'').replace(/ㆍ/g,' ').replace(/\s+/g,' ').trim();
   // 품절 문자 문구: 알리고 저장 문구에서 가져온 것 (브랜드별). [  ]·[000] 첫 자리에 제품 이름이 들어감
   let smsTpls={},tplPick={};try{tplPick=JSON.parse(localStorage.getItem('ledger-tplpick')||'{}')}catch(e){}
@@ -2272,11 +2279,15 @@ const SLACK = (() => {
     if(!list.length){tb.appendChild(el('tr',{},[el('td',{colspan:'6',class:'empty',text:'해당하는 송장이 없어요.'})]));return}
     list.forEach(o=>{const tr=el('tr',{class:'pastrow'},[el('td',{text:byItem?o.k:md(o.k)}),el('td',{class:'num',text:String(o.n)}),...whs.map(w=>el('td',{class:'num',text:o.wh[w]?String(o.wh[w]):''})),
       el('td',{class:'sub',text:byItem?(o.first===o.last?md(o.first):md(o.first)+' ~ '+md(o.last)):(()=>{const c={};o.xs.forEach(x=>oosProds(x).forEach(k=>{c[k]=(c[k]||0)+1}));const e=Object.entries(c).sort((a,b)=>b[1]-a[1]);return e.slice(0,4).map(([k,n])=>custName(k)+' '+n).join(', ')+(e.length>4?' 외 '+(e.length-4)+'개 제품':'')})()})]);
-      if(byItem){const code=(o.xs.find(x=>x.ls&&x.ls.some(l=>l.l===o.k))||{ls:[]}).ls.find(l=>l.l===o.k);const so=code&&soOf(code.c);tr.appendChild(el('td',{},[so?soPill(so):el('span',{class:'sub',text:code?'품절현황에 없음':''}),so&&so.note?el('div',{class:'sub',text:so.note}):null,code?stkEl(code.c):null]));const td=el('td',{class:'acts'});const L=o.xs.filter(x=>x.status==='wait'&&x.phone&&!x.smsAt);const pick=o.k==='(품절 상품 선택 필요)';
+      if(byItem){const code=(o.xs.find(x=>x.ls&&x.ls.some(l=>l.l===o.k))||{ls:[]}).ls.find(l=>l.l===o.k);const so=code&&soOf(code.c);tr.appendChild(el('td',{},[so?soPill(so):el('span',{class:'sub',text:code?'품절현황에 없음':''}),so&&so.note?el('div',{class:'sub',text:so.note}):null,code?stkEl(code.c):null]));const td=el('td',{class:'acts'});const L=o.xs.filter(x=>x.status==='wait'&&x.phone&&!x.smsAt);const pick=o.k.startsWith(OOS_PICK);
         if(!pick&&L.length){const bn=el('button',{type:'button',class:'row-del',text:'번호 복사 '+smsLines(L).length+'명'});
           bn.onclick=async e=>{e.stopPropagation();const ln=smsLines(L);await copyText(ln.join('\n'));const m=$('oosMsg');m.className='msg';m.textContent=custName(o.k)+' — '+ln.length+'명 번호를 복사했어요. 알리고 [전화번호입력]에 붙여넣고 [추가하기]. 보낸 뒤 ';smsMark(L,m)};
-          td.append(bn)}else td.appendChild(el('span',{class:'sub',text:pick?'목록에서 품절 상품 고르기':(o.xs.some(x=>x.smsAt)?'보냄':'번호 없음')}));tr.appendChild(td)}
-      tr.title=byItem?'이 제품 송장 목록 보기':'이 날짜를 제품별로 보기';tr.onclick=()=>{if(byItem){$('oosQ').value=o.k;oosView='list'}else{oosDay=o.k;oosView='item'}renderOos()};tb.appendChild(tr)})}
+          td.append(bn)}else if(pick){/* 이 묶음 전체에 품절 상품 한 번에 고르기 */const W=o.xs.filter(x=>x.status==='wait'&&oosNeedPick(x));const ls=(W[0]||o.xs[0]).ls||[];td.appendChild(el('div',{class:'sub',text:'품절인 상품을 눌러 '+W.length+'건에 한 번에:'}));
+          ls.forEach(l=>{const b=el('button',{type:'button',class:'row-del',text:custName(l.l)});b.onclick=async e=>{e.stopPropagation();const T=W.filter(x=>x.ls.some(y=>y.c===l.c));if(!T.length)return;
+            if(!confirm('"'+custName(l.l)+'"을(를) 품절 상품으로 '+T.length+'건에 한 번에 고를까요?\n(여러 개가 품절이면 하나 고른 뒤 목록에서 나머지를 추가로 눌러주세요)'))return;
+            const fan={};T.forEach(x=>{fan['oos/'+x.id+'/so']=[l.c]});try{await update(ref(fdb,ROOT),fan);oosMsg(T.length+'건의 품절 상품을 "'+custName(l.l)+'"(으)로 골랐어요.')}catch(er){oosMsg('저장하지 못했어요.',true)}};td.appendChild(b)})}
+        else td.appendChild(el('span',{class:'sub',text:o.xs.some(x=>x.smsAt)?'보냄':'번호 없음'}));tr.appendChild(td)}
+      tr.title=byItem?'이 제품 송장 목록 보기':'이 날짜를 제품별로 보기';tr.onclick=()=>{if(byItem){$('oosQ').value=o.k.startsWith(OOS_PICK)?((o.xs[0].ls||[])[0]||{}).l||'':o.k;oosView='list'}else{oosDay=o.k;oosView='item'}renderOos()};tb.appendChild(tr)})}
   async function oosSet(x,st,how){setTimeout(oosRefocus,50);const fan={['oos/'+x.id+'/how']:how||null,['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
     try{await update(ref(fdb,ROOT),fan)}catch(e){oosMsg('저장하지 못했어요.',true)}}
   // 일괄 출고됨: 지금 보이는 미출고 건 전부 (취소 클레임 붙은 건은 빼고). 재고는 안 건드림 — 상태만 바꿈
