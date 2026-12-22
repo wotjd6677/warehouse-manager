@@ -322,7 +322,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
     <div class="uploads"><label class="btn" for="clmFile" title="사방넷 C/S관리 > 클레임확인처리 > 다운로드">사방넷 클레임 올리기</label><input id="clmFile" type="file" accept=".xlsx,.xls" hidden><span class="sub" id="clmMeta">클레임 아직 안 올림</span><span class="sub">· 클레임확인처리 다운로드 파일 · 미출고 건에 취소·반품·교환 표시</span></div>
     <div class="uploads">
       <label class="btn" for="oosFile">창고 미출고 엑셀 올리기</label><input id="oosFile" type="file" accept=".xlsx,.xls" multiple hidden>
-      <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">파일 이름으로 자동</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
+      <label for="oosWh" style="flex-direction:row;align-items:center;gap:6px" class="sub">창고<select id="oosWh" style="width:auto"><option value="">자동 (파일 이름·상품 기준)</option><option>1창고</option><option>2창고</option><option>3창고</option></select></label>
       <input id="oosScan" type="search" inputmode="numeric" autocomplete="off" placeholder="송장 바코드 찍기 (품절 등록·확인)" style="width:230px" aria-label="송장 바코드 스캔">
       <input id="oosScanItem" type="search" autocomplete="off" placeholder="품명 (선택)" style="width:160px" aria-label="스캔할 송장의 품명">
       <input id="oosScanName" type="text" autocomplete="off" placeholder="받는 분 (선택)" style="width:110px" aria-label="받는 분">
@@ -338,6 +338,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
       <select id="oosDaySel" style="width:auto" aria-label="날짜 고르기" title="송장별·제품별 모두 이 날짜만 보여요"></select>
       <button class="row-del" id="oosDayX" type="button" hidden></button>
       <button class="btn ghost small" id="oosRefill" type="button" title="품명·번호가 빈 미출고 송장을 올려 둔 사방넷 주문에서 다시 찾기">주문 다시 찾기</button>
+      <button class="btn ghost small" id="oosFixWh" type="button" title="스캔으로 등록한 미출고 건의 창고를 상품(옵션별칭 앞 2·3) 기준으로 맞추기">창고 자동 맞추기</button>
       <button class="btn small" id="oosSms" type="button" title="지금 보이는 미출고 중 번호가 있고 아직 문자 안 보낸 건">알리고용 번호 복사</button>
       <button class="btn ghost small" id="oosXls" type="button">지금 보이는 목록 엑셀로</button>
     </div>
@@ -2329,13 +2330,20 @@ const SLACK = (() => {
   $('oosScan').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;e.preventDefault();const t=$('oosScan').value.replace(/\D/g,'');$('oosScan').value='';if(t.length<10)return oosMsg('송장번호가 짧아요 (10자리 이상).',true);
     const ex=oosAll.find(x=>x.trk===t);
     if(ex){oosTab='all';oosView='list';$('oosQ').value=t;renderOos();return oosMsg('이미 등록된 송장이에요: '+t+' · '+(ex.wh||'')+' · '+oosStText(ex)+(ex.item?' · '+ex.item:'')+((ex.ls||[]).map(l=>soOf(l.c)).filter(Boolean).map(x=>' · '+soEtaText(x)).join('')))}
-    const wh=$('oosWh').value||'1창고',id=oosId(t);let item=$('oosScanItem').value.trim(),orderNo='',platform='',name='',phone='',ls=null,found=false;const mN=$('oosScanName').value.trim(),mP=$('oosScanPhone').value.trim();['oosScanItem','oosScanName','oosScanPhone'].forEach(k=>$(k).value='');
-    {const r=await ordLookup(t);if(r){name=r.name||'';phone=r.phone||'';if(r.lines.length){found=true;if(!item){item=r.lines.map(l=>(wh==='2창고'&&l.l2?l.l2:l.label)+' × '+l.qty).join(', ');ls=r.lines.map(l=>Object.assign({c:l.code,l:l.label,q:l.qty},l.l2?{l2:l.l2}:{}))}orderNo=[...new Set(r.lines.map(l=>l.pno||l.ono))].join(', ');platform=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}}}
+    const whSel=$('oosWh').value;let wh=whSel||'1창고';const id=oosId(t);let item=$('oosScanItem').value.trim(),orderNo='',platform='',name='',phone='',ls=null,found=false;const mN=$('oosScanName').value.trim(),mP=$('oosScanPhone').value.trim();['oosScanItem','oosScanName','oosScanPhone'].forEach(k=>$(k).value='');
+    {const r=await ordLookup(t);if(r){name=r.name||'';phone=r.phone||'';if(r.lines.length){found=true;if(!whSel)wh=oosWhOfLs(r.lines.map(l=>({c:l.code})),[])||wh;if(!item){item=r.lines.map(l=>(wh==='2창고'&&l.l2?l.l2:l.label)+' × '+l.qty).join(', ');ls=r.lines.map(l=>Object.assign({c:l.code,l:l.label,q:l.qty},l.l2?{l2:l.l2}:{}))}orderNo=[...new Set(r.lines.map(l=>l.pno||l.ono))].join(', ');platform=[...new Set(r.lines.map(l=>l.mall).filter(Boolean))].join(', ')}}}
     if(mN)name=mN;if(mP)phone=mP;
     try{await update(ref(fdb,ROOT),{['oos/'+id]:{id,trk:t,wh,day:today(),at:Date.now(),by:byName(),src:found?'scan':'manual',status:'wait',item,orderNo,name,phone,platform,...(ls?{ls,so:ls.length===1?[ls[0].c]:[]}:{})}});
       const etas=(ls||[]).map(l=>soOf(l.c)?(ls.length>1?custName(l.l)+' ':'')+soEtaText(soOf(l.c)):'').filter(Boolean).join(', ');
       oosMsg(t+' → '+wh+' 미출고(품절)로 등록했어요.'+(item?' ('+item+')':'')+(etas?' · '+etas:'')+(found?'':item&&phone?' 사방넷 주문에 없는 송장이라 직접 넣은 정보로 등록했어요.':' 사방넷 주문에 없는 송장이에요 — 목록에서 [수정]을 눌러 품명·받는 분·전화번호를 넣어주세요.'),!found&&!(item&&phone));$('oosScan').focus()}
     catch(err){oosMsg('저장하지 못했어요. 로그인 상태를 확인해주세요.',true)}});
+  // 상품 → 출고 창고: 옵션별칭 앞 '2 '·'3 ' 이면 2·3창고, 아니면 1창고. 품절 상품을 골라뒀으면 그 상품 기준, 여러 창고가 섞이면 정하지 않음
+  function oosWhOfLs(ls,so){const L=(so&&so.length?(ls||[]).filter(l=>so.includes(l.c)):(ls||[]));const ws=[...new Set(L.map(l=>{const p=byCode.get(l.c);if(!p)return '';const m=/^\s*([23])\s/.exec(p.alias||'');return m?m[1]+'창고':'1창고'}).filter(Boolean))];return ws.length===1?ws[0]:''}
+  async function oosFixWh(){const fan={},ch=[];oosAll.filter(x=>x.status==='wait'&&x.ls&&!String(x.src||'').startsWith('file:')).forEach(x=>{const w=oosWhOfLs(x.ls,x.so);if(w&&w!==x.wh){fan['oos/'+x.id+'/wh']=w;ch.push(x.trk+' '+x.wh+'→'+w)}});
+    if(!ch.length)return oosMsg('창고가 다른 미출고 건이 없어요. (스캔으로 등록한 건만 상품 기준으로 맞춰요 — 창고 엑셀로 들어온 건은 파일 창고 그대로)');
+    if(!confirm('상품 기준으로 창고를 바꿀 건이 '+ch.length+'건이에요.\n'+ch.slice(0,12).join('\n')+(ch.length>12?'\n…':'')+'\n\n바꿀까요?'))return;
+    try{await update(ref(fdb,ROOT),fan);oosMsg(ch.length+'건의 창고를 상품 기준으로 맞췄어요.')}catch(e){oosMsg('저장하지 못했어요.',true)}}
+  $('oosFixWh').onclick=oosFixWh;
   // 미출고 엑셀: 머리줄에 '송장번호'와 '품명'(또는 상품)이 있는 시트
   function parseOos(aoa){for(let hi=0;hi<Math.min(aoa.length,10);hi++){const H=aoa[hi].map(h=>String(h||'').replace(/\s/g,''));const ix=f=>H.findIndex(f);
       const ct=ix(h=>/송장/.test(h)),ci=ix(h=>/품명|상품/.test(h));if(ct<0||ci<0)continue;
