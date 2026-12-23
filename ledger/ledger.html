@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>재고 입출고 기록부</title><style>body{margin:0}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261223-1431"><title>재고 입출고 기록부</title><style>body{margin:0}
 
 /* Layout: two-pane work sheet. Left = add a record (search → fill → add). Right = the day's ledger with upload-file buttons. Stacks on phones. */
 :root{
@@ -247,6 +247,10 @@ table.oost td.acts{white-space:normal}
 .oosmore summary{cursor:pointer;font-size:12px;color:var(--muted)}
 .oosmore .row-del{display:inline-block;margin:4px 8px 0 0}
 #oosMsg{min-height:1.2em}
+.newver{position:sticky;top:0;z-index:30;background:#FFE58A;color:#3A2D00;border-radius:8px;padding:10px 14px;margin-bottom:10px;font-size:14px}.newver[hidden]{display:none}
+td>.cjcb+div{display:inline-block;vertical-align:top}.cjcb{margin-right:4px}
+.gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}.gate[hidden]{display:none}body.gated{overflow:hidden}
+.gatebox{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:24px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}.gatebox h2,.gatebox p{margin:0}.gatebox label{display:flex;flex-direction:column;gap:4px}.gatebox input,.gatebox select{width:100%;min-height:44px;font-size:16px}.gatebox .btn{min-height:44px;justify-content:center}
 /* 오늘 올릴 파일 */
 .dayup{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;margin-bottom:12px}
 body[data-role=wh] .dayup{display:none}
@@ -325,6 +329,14 @@ body[data-view=cs] table.logt th:nth-child(6),body[data-view=cs] table.logt td:n
       <button type="button" role="tab" data-v="set">설정</button>
     </div>
   </nav>
+  <div id="gate" class="gate" hidden><form id="gateF" class="gatebox"><h2>재고 입출고 기록부 로그인</h2>
+    <p class="sub">한 번 로그인하면 이 PC에서는 계속 유지돼요.</p>
+    <label for="gateAcct">계정<select id="gateAcct"><option value="logi">물류 계정 (창고)</option><option value="hq">본사 계정 (CS·MD·소싱)</option></select></label>
+    <label for="gatePw">비밀번호<input id="gatePw" type="password" autocomplete="current-password"></label>
+    <button class="btn" type="submit">로그인</button><span class="msg" id="gateMsg" role="status"></span>
+    <button class="btn ghost" type="button" id="gateSkip">오늘은 로그인 없이 쓰기</button>
+    <p class="sub" id="gateSoft">12월 29일부터는 로그인해야 쓸 수 있어요. 비밀번호를 모르면 물류팀장에게 물어봐 주세요.</p></form></div>
+  <div id="newVer" class="newver" hidden><b>새 버전이 올라왔어요.</b> <span>적던 내용이 있으면 먼저 저장하고 눌러주세요.</span> <button type="button" class="btn small" id="newVerGo">새로고침</button></div>
   <div id="banner" class="banner" hidden></div>
 
   <section class="card dayup v v-cs v-led v-oos v-set" id="dayUp" aria-label="오늘 올릴 파일">
@@ -743,6 +755,24 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
 const fdb = getDatabase(app);
 const auth = getAuth(app);
 const ROOT = 'ledger';
+// ===== 로그인 문: 로그인한 뒤에야 기록을 불러와요. 12/28까지만 '나중에' 허용 =====
+await new Promise(done => {
+  const SOFT = Date.now() < Date.parse('2026-12-29T00:00:00+09:00'), g = document.getElementById('gate'), q = id => document.getElementById(id);
+  let passed = false, had = false; const pass = () => { passed = true; g.hidden = true; document.body.classList.remove('gated'); done(); };
+  onAuthStateChanged(auth, u => {
+    if (u) { had = true; if (!passed) pass(); return; }
+    if (passed) { if (had) location.reload(); return; }
+    let skip = false; try { skip = SOFT && sessionStorage.getItem('ledger-gate-skip') === '1'; } catch (e) {}
+    if (skip) return pass();
+    g.hidden = false; document.body.classList.add('gated'); q('gateSkip').hidden = !SOFT; q('gateSoft').hidden = !SOFT; q('gatePw').focus();
+  });
+  try { const a = JSON.parse(localStorage.getItem('ledger-acct') || '""'); if (a === 'hq' || a === 'logi') q('gateAcct').value = a; } catch (e) {}
+  q('gateF').onsubmit = async e => { e.preventDefault(); const m = q('gateMsg'), a = q('gateAcct').value; m.className = 'msg'; m.textContent = '로그인 중';
+    try { localStorage.setItem('ledger-acct', JSON.stringify(a)); } catch (x) {}
+    try { await signInWithEmailAndPassword(auth, a === 'hq' ? 'hq@pocheon-ship.app' : 'logistics@pocheon-ship.app', q('gatePw').value); q('gatePw').value = ''; m.textContent = ''; }
+    catch (x) { const c = x.code || ''; m.className = 'msg err'; m.textContent = /too-many/.test(c) ? '여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해주세요.' : /network/.test(c) ? '인터넷 연결을 확인해주세요.' : '비밀번호가 맞지 않아요. 계정(물류/본사)도 확인해주세요.'; } };
+  q('gateSkip').onclick = () => { try { sessionStorage.setItem('ledger-gate-skip', '1'); } catch (e) {} pass(); };
+});
 // ===== 출고 요청 공통 (본사 요청 페이지 + 기록부 물류 패널) =====
 const SHIP = (() => {
   const METHODS = { parcel: '택배', quick: '퀵', bulk: '대량 출고' };
@@ -750,7 +780,7 @@ const SHIP = (() => {
   const DESTS = {
     hq:         { label: '본사', purposes: [['본사 사용·확인', '본사 사용'], ['샘플 검수', '샘플'], ['촬영·콘텐츠', '본사 사용'], ['행사·전시', '본사 사용'], ['영업·거래처 제안', '샘플'], ['기타', '기타']] },
     influencer: { label: '인플루언서·업체', purposes: [['샘플', '샘플'], ['공동구매 샘플', '샘플'], ['협찬', '협찬'], ['리뷰이벤트', '리뷰이벤트'], ['기타', '기타']] },
-    customer:   { label: '고객', purposes: [['개별 구매', '개별 구매'], ['케리프 폐쇄몰', '케리프 폐쇄몰'], ['케리프 공동구매', '케리프 공동구매'], ['기타', '기타']] },
+    customer:   { label: '고객', purposes: [['개별 구매', '개별 구매'], ['케리프 폐쇄몰', '케리프 폐쇄몰'], ['케리프 공동구매', '케리프 공동구매'], ['외부 공동구매', '외부 공동구매'], ['기타', '기타']] },
     vendor:     { label: '거래처', purposes: [['외부 발주', '외부 발주(하이마트·롯데마트 등)'], ['거래처 샘플', '샘플'], ['기타', '기타']] }
   };
   const reasonFor = (dest, purpose) => { const d = DESTS[dest]; const p = d && d.purposes.find(x => x[0] === purpose); return p ? p[1] : '기타'; };
@@ -814,6 +844,22 @@ const SHIP = (() => {
         for (const [k, sh] of map) sh.src = 'os:' + hash(k + '|' + sh.items.map(i => i.ext + '×' + i.qty).sort().join(','));
         return { fmt: 'orderSheet', label: '케리프 공구 양식', dest: 'customer', purpose: '케리프 공동구매', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
+      // 외부 공동구매 발주서 (NO·고유번호·…·수령인·상품명·주문옵션·수량·택배사·송장번호·배송유의사항·옵션코드) — 레일로 모듈선반 등
+      if (ix('고유번호') >= 0 && ix('수령인') >= 0 && ix('옵션코드') >= 0) {
+        const c = { uid: ix('고유번호'), orderer: ix('주문자'), name: ix('수령인'), p1: ix('수령인휴대폰'), zip: H.findIndex(h => h.startsWith('배송지우편번호')), addr: H.findIndex(h => h.startsWith('배송지주소')), pname: ix('상품명'), opt: ix('주문옵션'), qty: ix('수량'), msg: ix('배송유의사항'), ocode: ix('옵션코드') };
+        const map = new Map();
+        for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
+          const name = v(r, c.name), item = v(r, c.opt) || v(r, c.pname), uid = v(r, c.uid); if (!name || !(item || v(r, c.ocode))) continue;
+          const key = name + '|' + v(r, c.p1) + '|' + v(r, c.addr);  // 같은 분·같은 주소는 한 박스로
+          if (!map.has(key)) map.set(key, { src: 'pod:' + hash(key), extNo: '', orderer: v(r, c.orderer), name, phone: v(r, c.p1), phone2: '', zip: v(r, c.zip), addr: v(r, c.addr), msg: v(r, c.msg), items: [] });
+          const s = map.get(key), ocode = v(r, c.ocode), qty = parseInt(v(r, c.qty), 10) || 1;
+          if (uid && !s.extNo.split(', ').includes(uid)) s.extNo += (s.extNo ? ', ' : '') + uid;
+          const m = v(r, c.msg); if (m && !s.msg.includes(m)) s.msg += (s.msg ? ' / ' : '') + m;
+          // '이미 요청됨'은 고유번호 + 옵션코드로 줄마다 판단 (다음 날 파일에 어제 주문이 섞여 와도 그 줄만 빠짐)
+          s.items.push({ ext: item || ocode, extName: item || ocode, qty, src: 'pod:' + (uid || hash(key)) + ':' + (ocode || hash(item)), raw: { pname: v(r, c.pname), item, ocode, row: ri, cells: r.map(x => String(x ?? '')) } });
+        }
+        return { fmt: 'pod', label: '외부 공동구매 발주서', dest: 'customer', purpose: '외부 공동구매', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
+      }
       if (ix('DB번호') >= 0 && ix('수령인') >= 0) {
         const c = { db: ix('DB번호'), pname: ix('상품명'), model: ix('모델명'), opt: ix('옵션'), abbr: ix('상품약어'), ocode: ix('옵션코드'), name: ix('수령인'), p1: ix('연락처1'), p2: ix('연락처2'), zip: ix('우편번호'), addr: ix('주소'), qty: ix('수량'), msg: ix('배송메세지'), orderer: ix('주문자') };
         const map = new Map();
@@ -863,7 +909,12 @@ const SHIP = (() => {
       const qCol = H.findIndex(h => h === '내품수량' || h === '수량');
       const partialAny = its.some(x => shipQty(x.it) < x.it.qty);
       const out = [head.slice().concat(tCol < 0 ? ['송장번호'] : [], partialAny ? ['실제 출고 수량'] : [])];
-      its.sort((a, b) => (a.it.raw.row || 0) - (b.it.raw.row || 0)).forEach(({ r, it }) => {
+      const seen = new Set();
+      its.sort((a, b) => (a.it.raw.row || 0) - (b.it.raw.row || 0)).forEach(({ r, it: it0 }) => {
+        let it = it0;
+        if (it0.raw.set) { const k = r.id + '|' + it0.raw.row; if (seen.has(k)) return; seen.add(k);
+          const g = r.items.filter(x => x.raw && x.raw.set && x.raw.row === it0.raw.row);  // 세트 실제 출고 수량 = 구성품이 모두 나간 만큼
+          it = { ...it0, qty: it0.raw.setQty, ship: Math.min(...g.map(x => Math.floor(shipQty(x) / (x.raw.per1 || 1)))), trk: (g.find(x => x.trk) || {}).trk }; }
         const row = head.map((_, i) => it.raw.cells[i] ?? '');
         const tk = it.trk || r.tracking || '';
         if (tCol >= 0) row[tCol] = tk; else row.push(tk);
@@ -1076,12 +1127,12 @@ const SLACK = (() => {
   // 사유: [묶음, [사유...]]
   const RG={
     out:[['CS 대응',['교환 출고','재출고(불량·파손)','재출고(오배송·누락)','재출고(사고처리)','구성품 출고']],
-         ['판매',['개별 구매','원룸 출고','케리프 폐쇄몰','케리프 공동구매','외부 발주(하이마트·롯데마트 등)']],
+         ['판매',['개별 구매','원룸 출고','케리프 폐쇄몰','케리프 공동구매','외부 공동구매','외부 발주(하이마트·롯데마트 등)']],
          ['본사·마케팅',['본사 사용','샘플','협찬','리뷰이벤트']],
          ['재고 정정',['매핑오류 정정','폐기']],
          ['그 밖',['기타']]],
     in:[['입고',['컨테이너·초도 입고']],
-        ['회수·취소',['교환 회수','취소 회수','주문 취소 입고','오배송 회수','불량·파손 회수']],
+        ['회수·취소',['반품 입고','교환 회수','취소 회수','주문 취소 입고','오배송 회수','불량·파손 회수']],
         ['재고 정정',['매핑오류 정정']],
         ['그 밖',['기타']]],
     move:[['이동',['재고 보충','공간 정리','기타']]]
@@ -1096,6 +1147,7 @@ const SLACK = (() => {
     '개별 구매':'전화·CS로 들어온 주문처럼 사방넷 주문으로 잡히지 않은 판매.',
     '매핑오류 정정':'사방넷 매핑이 잘못돼 다른 상품이 차감된 경우. 실제 나간 상품은 출고, 잘못 차감된 상품은 입고로 각각 남겨주세요.',
     '폐기':'창고에서 폐기 보고가 온 상품. 기록 후 팀장이 최종 확인하고 폐기해요.',
+    '반품 입고':'고객 반품이 창고로 돌아왔을 때. 다시 팔 수 있으면 가용수량, 못 팔면 불용수량 칸에. 메모에 주문번호를 적어두면 나중에 찾기 쉬워요.',
     '취소 회수':'출고 처리 후 취소돼 상품이 돌아왔을 때.',
     '주문 취소 입고':'사방넷에서 차감된 주문이 취소돼 재고를 되돌릴 때 (CS 사고 처리의 \'취소 입고\').',
     '불량·파손 회수':'불량·파손 상품이 돌아왔을 때. 수량은 불용수량 칸에 넣어주세요.',
@@ -1966,8 +2018,14 @@ const SLACK = (() => {
     // 보관 기간 지난 개인정보 지우기 (발송 30일 후)
     let purging=false;
     function purge(){if(purging)return;const lim=Date.now()-SHIP.PURGE_DAYS*864e5;const fan={};
-      reqs.forEach(r=>{if((r.status==='sent'&&r.sentAt<lim||r.status==='cancel'&&(r.cancelAt||r.at)<lim)&&!r.purgedAt){SHIP.PII.forEach(k=>{fan['requests/'+r.id+'/'+k]=null});if(r.quick&&r.quick.driver)fan['requests/'+r.id+'/quick/driver']=null;(r.items||[]).forEach((it,i)=>{if(it.raw&&it.raw.cells)fan['requests/'+r.id+'/items/'+i+'/raw/cells']=null});fan['requests/'+r.id+'/purgedAt']=Date.now()}});
+      reqs.forEach(r=>{if((r.status==='sent'&&r.sentAt<lim||r.status==='cancel'&&(r.cancelAt||r.at)<lim)&&(!r.purgedAt||r.name&&r.method!=='bulk'&&r.name!==SHIP.maskName(r.name))){if(r.name&&r.method!=='bulk')fan['requests/'+r.id+'/name']=SHIP.maskName(r.name);SHIP.PII.forEach(k=>{fan['requests/'+r.id+'/'+k]=null});if(r.quick&&r.quick.driver)fan['requests/'+r.id+'/quick/driver']=null;(r.items||[]).forEach((it,i)=>{if(it.raw&&it.raw.cells)fan['requests/'+r.id+'/items/'+i+'/raw/cells']=null});fan['requests/'+r.id+'/purgedAt']=Date.now()}});
       if(Object.keys(fan).length){purging=true;update(ref(fdb,ROOT),fan).catch(()=>{}).finally(()=>{purging=false})}}
+
+    // 검수 사진·발주서 원본은 끝난 지 90일 뒤 지움 (PC마다 하루 한 번 확인)
+    (async()=>{if(LS.get('ledger-photo-purge','')===today())return;const D=864e5,now=Date.now();
+      try{const v=(await get(query(ref(fdb,ROOT+'/requests'),orderByKey(),startAt('r'+(now-180*D)),endAt('r'+(now-90*D))))).val()||{},fan={};
+        Object.values(v).forEach(r=>{if(!r||!r.id||!(r.photoCount||r.docName))return;const at=r.status==='sent'?r.sentAt:r.status==='cancel'?(r.cancelAt||r.at):0;if(!at||at>now-90*D)return;fan['reqPhotos/'+r.id]=null;fan['requests/'+r.id+'/photoCount']=null;fan['requests/'+r.id+'/docName']=null;fan['requests/'+r.id+'/photoPurgedAt']=now});
+        if(Object.keys(fan).length)await update(ref(fdb,ROOT),fan);LS.set('ledger-photo-purge',today())}catch(e){}})();
 
     // 받을 범위 (하나만 고름): 전체 / 급건만 / CS 재발송만 — 목록도 같이 걸러져요
     let scope='all';const onlyUrg=()=>scope==='urg', onlyCs=()=>scope==='cs';
@@ -2007,6 +2065,7 @@ const SLACK = (() => {
           sel.disabled=locked||!!(st&&prog(r,itemUnit(r,it)));if(!st&&sq>0&&!locked){sel.classList.add('miss');sel.title=NEED_MSG}
           sel.onchange=()=>update(ref(fdb,ROOT+'/requests/'+r.id+'/items/'+i),sel.value.includes('|')?{site:sel.value.split('|')[0],stk:sel.value.split('|')[1]}:{site:sel.value||null,stk:null}).catch(()=>sMsg('저장하지 못했어요.',true));
           itemsBox.appendChild(el('div',{class:'irow'+(sq<it.qty?' short':'')},[sel,el('span',{},[it.label+' ',it.note?el('b',{class:'partb',text:'('+it.note+') '}):null,it.part?el('b',{class:'partb',text:'구성품만: '+it.part+' '}):null,it.pn?el('b',{class:'partb',text:'송장 품목명: '+it.pn+' '}):null,it.stk&&st!==it.stk?el('b',{class:'partb',text:'재고는 '+it.stk+'에서 차감 '}):null,el('span',{class:'code',text:(it.part&&!(it.qty>0)?'재고 차감 없음':sq<it.qty?(it.qty+' → '+sq):'× '+it.qty)+' · '+itemBrand(it)})])]))});
+        if(locked)itemsBox.appendChild(el('div',{class:'code',text:'🔒 '+(r.status==='sent'?'발송 완료':'취소')+'라 창고를 바꿀 수 없어요'}));else if(itemsBox.querySelector('select:disabled'))itemsBox.appendChild(el('div',{class:'code',text:'🔒 송장 출력 중 · [처리] > [송장 출력 전으로 되돌리기] 후 바꿀 수 있어요'}));
         if(needSite(r)&&!locked)itemsBox.appendChild(el('div',{class:'need',text:'창고 선택 필요'}));
         const progBox=el('div',{});if(viaCj(r)&&unitsOf(r).length>1||r.prog)unitsOf(r).forEach(u=>{const p=prog(r,u);progBox.appendChild(el('div',{class:'code'+(p==='sent'&&!trkOf(r,u)&&r.method==='parcel'?' notrk':''),text:u+' '+(p==='sent'?'발송 '+(trkOf(r,u)||(r.method==='parcel'?'· 송장번호 없음':'')):p==='file'?'송장 출력 중':'대기')}))});
         const mcls=r.method==='bulk'?'pill o':r.method==='quick'?'pill m':'pill done';
@@ -2026,7 +2085,7 @@ const SLACK = (() => {
         const tr=el('tr',{class:(r.method==='bulk'?'bulkrow':'')+(short?' shortrow':'')},[
           el('td',{},[el('div',{class:'code',style:'white-space:pre-line',text:(t.getMonth()+1)+'/'+t.getDate()+' '+SHIP.pad(t.getHours())+':'+SHIP.pad(t.getMinutes())+'\n'+r.no}),locked?null:waitEl(r.at)]),
           el('td',{},[el('span',{class:mcls,text:SHIP.METHODS[r.method]})]),
-          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.ded)?'실란트픽스 재고 차감':(r.items||[]).some(x=>x.part&&x.qty>0)?'구성품 뺀 상품만 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
+          el('td',{},[r.urgent?el('span',{class:'pill urgent',text:'급건'}):null,el('div',{text:r.purpose}),el('div',{class:'code',text:(r.dept&&!String(r.by||'').startsWith(r.dept)?r.dept+' · ':'')+(r.by||'')}),r.cs?el('div',{class:'code',text:r.nodeduct?((r.items||[]).some(x=>x.ded)?'실란트픽스 재고 차감':'재고 차감 없음'):'재고 차감: 재출고(사고처리)'}):null]),
           el('td',{},[el('div',{text:r.purgedAt?SHIP.maskName(r.name):r.name}),r.batch?el('div',{class:'code',text:r.batch.title}):null]),
           el('td',{},[itemsBox]),
           el('td',{},[el('span',{class:'pill '+stC,text:stT}),progBox,!r.prog&&r.tracking?el('div',{class:'code',text:r.tracking}):null,]),
@@ -2283,6 +2342,13 @@ const SLACK = (() => {
     onValue(ref(fdb,ROOT+'/oos'),sn=>{const v=sn.val()||{};oosAll=Object.values(v).filter(x=>x&&x.trk);oosPurge();renderOos()},()=>{$('oosMsg').className='msg err';$('oosMsg').textContent='미출고 목록을 불러오지 못했어요. (Firebase 규칙에 ledger/oos 가 들어갔는지 확인)'});
   }
   // ===== 대체송장: CS가 송장번호·고칠 내용을 남기면 창고가 CJ 프로그램에서 다시 뽑고 [출력함] =====
+  // ===== 새 버전 알림: 올라간 파일 앞부분의 버전 표시만 가볍게 읽어 비교 (10분마다 · 화면으로 돌아올 때) =====
+  {const cur=(document.querySelector('meta[name=ledger-build]')||{}).content||'';let last=0;
+   const chk=async()=>{if(!cur||!/^http/.test(location.protocol)||Date.now()-last<120000)return;last=Date.now();
+     try{const r=await fetch(location.pathname+'?v='+Date.now(),{headers:{Range:'bytes=0-1500'},cache:'no-store'});if(!r.ok)return;const rd=r.body.getReader();const t=new TextDecoder().decode((await rd.read()).value||new Uint8Array());rd.cancel().catch(()=>{});
+       const m=/name="ledger-build" content="([^"]+)"/.exec(t);if(m&&m[1]>cur)$('newVer').hidden=false}catch(e){}};
+   setInterval(chk,600000);setTimeout(chk,8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
+   $('newVerGo').onclick=()=>{location.replace(location.pathname+'?v='+Date.now())}}
   // ===== 오늘 올릴 파일: 주문·재고·클레임을 한 칸에서. 머리줄을 보고 종류를 구분 =====
   let ordAt=0;
   function dayUpDraw(){const box=$('duChips');if(!box)return;const T=today(),c=(n,at,need)=>{const d=at&&new Date(at),ok=d&&ymd(d)===T,hm=d?pad(d.getHours())+':'+pad(d.getMinutes()):'';return el('span',{class:'duchip'+(need?'':ok?' ok':' no'),text:need?n+' 로그인 필요':ok?n+' ✓ '+hm:n+' 아직'+(at?' (마지막 '+md(ymd(d))+')':'')})};

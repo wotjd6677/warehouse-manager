@@ -306,7 +306,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
 
   <!-- 엑셀로 여러 건 -->
   <section class="card" id="pXls" hidden>
-    <p class="sub">공동구매 샘플 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 롯데마트 발주의뢰서(PDF)를 그대로 올리면 받는 사람별로 요청이 만들어집니다. 사방넷 상품은 옵션별칭·모델명으로 자동 연결되고, 고른 연결은 다음부터 자동으로 채워집니다.</p>
+    <p class="sub">공동구매 샘플 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 외부 공동구매 발주서(고유번호·수령인·옵션코드), 롯데마트 발주의뢰서(PDF)를 그대로 올리면 받는 사람별로 요청이 만들어집니다. 사방넷 상품은 옵션별칭·모델명으로 자동 연결되고, 고른 연결은 다음부터 자동으로 채워집니다.</p>
     <div class="uploads"><label class="btn ghost" for="xFile">엑셀·PDF 파일 고르기</label><input id="xFile" type="file" accept=".xlsx,.xls,.pdf" hidden><span class="msg" id="xMsg"></span></div>
     <div id="xBox" hidden>
       <div class="form">
@@ -381,7 +381,7 @@ const SHIP = (() => {
   const DESTS = {
     hq:         { label: '본사', purposes: [['본사 사용·확인', '본사 사용'], ['샘플 검수', '샘플'], ['촬영·콘텐츠', '본사 사용'], ['행사·전시', '본사 사용'], ['영업·거래처 제안', '샘플'], ['기타', '기타']] },
     influencer: { label: '인플루언서·업체', purposes: [['샘플', '샘플'], ['공동구매 샘플', '샘플'], ['협찬', '협찬'], ['리뷰이벤트', '리뷰이벤트'], ['기타', '기타']] },
-    customer:   { label: '고객', purposes: [['개별 구매', '개별 구매'], ['케리프 폐쇄몰', '케리프 폐쇄몰'], ['케리프 공동구매', '케리프 공동구매'], ['기타', '기타']] },
+    customer:   { label: '고객', purposes: [['개별 구매', '개별 구매'], ['케리프 폐쇄몰', '케리프 폐쇄몰'], ['케리프 공동구매', '케리프 공동구매'], ['외부 공동구매', '외부 공동구매'], ['기타', '기타']] },
     vendor:     { label: '거래처', purposes: [['외부 발주', '외부 발주(하이마트·롯데마트 등)'], ['거래처 샘플', '샘플'], ['기타', '기타']] }
   };
   const reasonFor = (dest, purpose) => { const d = DESTS[dest]; const p = d && d.purposes.find(x => x[0] === purpose); return p ? p[1] : '기타'; };
@@ -445,6 +445,22 @@ const SHIP = (() => {
         for (const [k, sh] of map) sh.src = 'os:' + hash(k + '|' + sh.items.map(i => i.ext + '×' + i.qty).sort().join(','));
         return { fmt: 'orderSheet', label: '케리프 공구 양식', dest: 'customer', purpose: '케리프 공동구매', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
+      // 외부 공동구매 발주서 (NO·고유번호·…·수령인·상품명·주문옵션·수량·택배사·송장번호·배송유의사항·옵션코드) — 레일로 모듈선반 등
+      if (ix('고유번호') >= 0 && ix('수령인') >= 0 && ix('옵션코드') >= 0) {
+        const c = { uid: ix('고유번호'), orderer: ix('주문자'), name: ix('수령인'), p1: ix('수령인휴대폰'), zip: H.findIndex(h => h.startsWith('배송지우편번호')), addr: H.findIndex(h => h.startsWith('배송지주소')), pname: ix('상품명'), opt: ix('주문옵션'), qty: ix('수량'), msg: ix('배송유의사항'), ocode: ix('옵션코드') };
+        const map = new Map();
+        for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
+          const name = v(r, c.name), item = v(r, c.opt) || v(r, c.pname), uid = v(r, c.uid); if (!name || !(item || v(r, c.ocode))) continue;
+          const key = name + '|' + v(r, c.p1) + '|' + v(r, c.addr);  // 같은 분·같은 주소는 한 박스로
+          if (!map.has(key)) map.set(key, { src: 'pod:' + hash(key), extNo: '', orderer: v(r, c.orderer), name, phone: v(r, c.p1), phone2: '', zip: v(r, c.zip), addr: v(r, c.addr), msg: v(r, c.msg), items: [] });
+          const s = map.get(key), ocode = v(r, c.ocode), qty = parseInt(v(r, c.qty), 10) || 1;
+          if (uid && !s.extNo.split(', ').includes(uid)) s.extNo += (s.extNo ? ', ' : '') + uid;
+          const m = v(r, c.msg); if (m && !s.msg.includes(m)) s.msg += (s.msg ? ' / ' : '') + m;
+          // '이미 요청됨'은 고유번호 + 옵션코드로 줄마다 판단 (다음 날 파일에 어제 주문이 섞여 와도 그 줄만 빠짐)
+          s.items.push({ ext: item || ocode, extName: item || ocode, qty, src: 'pod:' + (uid || hash(key)) + ':' + (ocode || hash(item)), raw: { pname: v(r, c.pname), item, ocode, row: ri, cells: r.map(x => String(x ?? '')) } });
+        }
+        return { fmt: 'pod', label: '외부 공동구매 발주서', dest: 'customer', purpose: '외부 공동구매', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
+      }
       if (ix('DB번호') >= 0 && ix('수령인') >= 0) {
         const c = { db: ix('DB번호'), pname: ix('상품명'), model: ix('모델명'), opt: ix('옵션'), abbr: ix('상품약어'), ocode: ix('옵션코드'), name: ix('수령인'), p1: ix('연락처1'), p2: ix('연락처2'), zip: ix('우편번호'), addr: ix('주소'), qty: ix('수량'), msg: ix('배송메세지'), orderer: ix('주문자') };
         const map = new Map();
@@ -494,7 +510,12 @@ const SHIP = (() => {
       const qCol = H.findIndex(h => h === '내품수량' || h === '수량');
       const partialAny = its.some(x => shipQty(x.it) < x.it.qty);
       const out = [head.slice().concat(tCol < 0 ? ['송장번호'] : [], partialAny ? ['실제 출고 수량'] : [])];
-      its.sort((a, b) => (a.it.raw.row || 0) - (b.it.raw.row || 0)).forEach(({ r, it }) => {
+      const seen = new Set();
+      its.sort((a, b) => (a.it.raw.row || 0) - (b.it.raw.row || 0)).forEach(({ r, it: it0 }) => {
+        let it = it0;
+        if (it0.raw.set) { const k = r.id + '|' + it0.raw.row; if (seen.has(k)) return; seen.add(k);
+          const g = r.items.filter(x => x.raw && x.raw.set && x.raw.row === it0.raw.row);  // 세트 실제 출고 수량 = 구성품이 모두 나간 만큼
+          it = { ...it0, qty: it0.raw.setQty, ship: Math.min(...g.map(x => Math.floor(shipQty(x) / (x.raw.per1 || 1)))), trk: (g.find(x => x.trk) || {}).trk }; }
         const row = head.map((_, i) => it.raw.cells[i] ?? '');
         const tk = it.trk || r.tracking || '';
         if (tCol >= 0) row[tCol] = tk; else row.push(tk);
@@ -712,12 +733,15 @@ function startReqApp(){
   const label=p=>p.alias||((p.name||'')+(p.option&&p.option!=='단품'?' · '+p.option:''));
 
   // ---------- 상품 ----------
-  let products=[], byCode=new Map(), match=null;
+  let products=[], byCode=new Map(), match=null, codeByLoc=new Map(), setByLoc=new Map();
   function setProducts(j){
     const all=j.rows.map(r=>({code:r[0],barcode:r[1],name:r[2],option:r[3],alias:r[4],loc:r[5],abbr:String(r[7]||'').trim(),optgb:String(r[8]||''),link:String(r[9]||'').trim(),mgmt:String(r[10]||'')}));
     products=all.filter(o=>(o.optgb===''||o.optgb==='3')&&!o.link&&o.mgmt!=='N'&&o.abbr!=='대신');  // 3PL 상품도 하이마트·롯데 대량 출고가 있어 검색돼요 (재고 차감은 기록부에서 안 해요)
     products.forEach(o=>{o.key=norm([o.alias,o.name,o.option,o.code,o.loc].join(' '))});
     byCode=new Map(products.map(p=>[p.code,p])); match=shipMatcher(products,byCode);
+    // 옵션코드(사방넷 로케이션 칸 MJ…) → 상품 / 세트면 구성품 목록
+    codeByLoc=new Map();setByLoc=new Map();products.forEach(p=>{const k=String(p.loc||'').trim();if(k&&!codeByLoc.has(k))codeByLoc.set(k,p.code)});
+    all.forEach(o=>{const k=String(o.loc||'').trim();if(!k||!o.link||codeByLoc.has(k)||setByLoc.has(k))return;const ps=o.link.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const [c,n]=x.split(':');return{code:c.trim(),n:Math.max(1,parseInt(n,10)||1)}});if(ps.length&&ps.every(x=>byCode.has(x.code)))setByLoc.set(k,ps)});
   }
   const EMBED=JSON.parse($('prod').textContent); setProducts(EMBED);
   get(ref(fdb,ROOT+'/productsMeta')).then(m=>{const meta=m.val();if(meta&&meta.updatedAt>(EMBED.updatedAt||0))return get(ref(fdb,ROOT+'/products')).then(p=>{const j=p.val();if(j&&j.rows&&j.rows.length&&j.rows[0].length>=11)setProducts(j)})}).catch(()=>{});
@@ -829,11 +853,16 @@ function startReqApp(){
     let pdfData='';
     if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){try{const buf=await f.arrayBuffer();r=await readPdf(buf);if(r&&f.size<8e6)pdfData=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res('');fr.readAsDataURL(f)})}catch(err){msg.className='msg err';msg.textContent='PDF를 읽지 못했어요. 인터넷 연결을 확인하거나, 글자를 고를 수 있는 PDF인지 확인해주세요.';return}}
     else{let aoa;try{aoa=SHIP.readSheet(await f.arrayBuffer())}catch(err){msg.className='msg err';msg.textContent='파일을 읽지 못했어요.';return}r=SHIP.parseImport(aoa)}
-    if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
-    r.ships.forEach(s=>{s.include=true;s.items.forEach(it=>{const m=match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
-    await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
-    X=r;X.file=f.name;X.pdf=pdfData;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xTag').value=r.fmt==='orderSheet'?'공구':'';$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
-    msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+'으로 읽었어요. 받는 사람 '+r.ships.length+'명.'+(r.fmt==='logi'?' 받는 쪽·목적을 골라주세요.':''));$('xBox').hidden=false;renderX()};
+    if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 외부 공동구매 발주서, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
+    if(r.fmt==='pod'){
+      await Promise.all(r.ships.flatMap(s=>s.items.map(async it=>{try{it.dup=(await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(it.src)))).exists()}catch(e){}})));
+      r.ships.forEach(s=>{const d=s.items.filter(i=>i.dup).length;if(d===s.items.length)s.dup=true;else if(d){s.items=s.items.filter(i=>!i.dup);s.cut=d;s.extNo=[...new Set(s.items.map(i=>i.src.split(':')[1]))].join(', ')}
+        s.items=s.items.flatMap(it=>{const oc=it.raw.ocode,ps=!codeByLoc.has(oc)&&setByLoc.get(oc);if(!ps)return[it];const nm=(/YS-SET\d+/i.exec(it.ext)||[it.ext])[0];
+          return ps.map(p=>({...it,qty:it.qty*p.n,fix:p.code,note:nm,raw:{...it.raw,set:nm,setQty:it.qty,per1:p.n}}))})})}
+    r.ships.forEach(s=>{s.include=!s.dup;s.items.forEach(it=>{const fx=r.fmt==='pod'&&(it.fix||codeByLoc.get(it.raw.ocode));const m=fx?{code:fx,how:'code',cands:[byCode.get(fx)]}:match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
+    if(r.fmt!=='pod')await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
+    X=r;X.file=f.name;X.pdf=pdfData;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xTag').value=r.fmt==='orderSheet'||r.fmt==='pod'?'공구':'';$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
+    msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+(r.fmt==='pod'?'로':'으로')+' 읽었어요. 받는 사람 '+r.ships.length+'명.'+(r.fmt==='logi'?' 받는 쪽·목적을 골라주세요.':''));$('xBox').hidden=false;renderX()};
   function prodSelect(it){
     const sel=el('select',{'aria-label':'사방넷 상품'});
     let base=it.cands.slice();if(it.code&&!base.some(p=>p.code===it.code)&&byCode.has(it.code))base.unshift(byCode.get(it.code));
@@ -852,8 +881,8 @@ function startReqApp(){
     X.ships.forEach(s=>{const ok=s.items.every(it=>it.code&&it.qty>0);if(s.dup)dup++;else if(s.include&&ok)ready++;else if(s.include)need++;
       s.items.forEach((it,j)=>{const cells=[];
         if(j===0){const cb=el('input',{type:'checkbox','aria-label':'포함'});cb.checked=s.include;cb.title=s.dup?'이미 요청된 것으로 나와요 — 체크하면 그래도 다시 요청해요':'';cb.onchange=()=>{if(cb.checked&&s.dup){if(!confirm(s.name+' — 같은 받는 분·같은 상품으로 이미 요청된 기록이 있어요.\n정말 한 번 더 요청할까요? (같은 파일을 두 번 올린 거면 취소)')){cb.checked=false;return}s.dup=false;s.forced=true}s.include=cb.checked;renderX()};
-          cells.push(el('td',{rowspan:String(s.items.length)},[cb]),el('td',{rowspan:String(s.items.length)},[el('div',{text:s.name}),el('div',{class:'code',text:(s.extNo?'DB '+s.extNo+' · ':'')+s.items.length+'개 품목'})]))}
-        cells.push(el('td',{},[el('div',{text:it.extName}),it.ext!==it.extName?el('div',{class:'code',text:it.ext}):null]),el('td',{class:'num'},[String(it.qty),it.raw&&it.raw.boxes?el('div',{class:'code',text:it.raw.per+'×'+it.raw.boxes+(it.raw.unit||'')}):null]),el('td',{},[prodSelect(it)]));
+          cells.push(el('td',{rowspan:String(s.items.length)},[cb]),el('td',{rowspan:String(s.items.length)},[el('div',{text:s.name}),el('div',{class:'code',text:(s.extNo?(X.fmt==='pod'?'고유번호 ':'DB ')+s.extNo+' · ':'')+s.items.length+'개 품목'+(s.cut?' · 이미 요청된 '+s.cut+'줄은 뺐어요':'')})]))}
+        cells.push(el('td',{},[el('div',{text:it.extName}),it.ext!==it.extName?el('div',{class:'code',text:it.ext}):null,it.raw&&it.raw.set?el('div',{class:'code',text:'세트 '+it.raw.setQty+'개 → 구성품으로 나눔'}):null]),el('td',{class:'num'},[String(it.qty),it.raw&&it.raw.boxes?el('div',{class:'code',text:it.raw.per+'×'+it.raw.boxes+(it.raw.unit||'')}):null]),el('td',{},[prodSelect(it)]));
         if(j===0)cells.push(el('td',{rowspan:String(s.items.length)},[s.dup?el('span',{class:'pill done',text:'이미 요청됨 (체크하면 다시 요청)'}):!ok?el('span',{class:'need',text:'상품 선택 필요'}):s.items.some(x=>x.how==='guess')?el('span',{class:'pill wait',text:'추천 연결 · 확인'}):el('span',{class:'pill i',text:'연결됨'})]));
         tb.appendChild(el('tr',{class:(s.include&&!s.dup)?'':'skip'},cells))})});
     const L=X.fmt==='lotte';const u=L?'건':'명',w=L?'발주':'사람';
@@ -864,8 +893,8 @@ function startReqApp(){
     const fan={},batch={id:'b'+Date.now(),title:$('xTitle').value.trim()||X.label,fmt:X.fmt,file:X.file||'',head:X.head||null};let n=0;
     for(const s of go){const id=SHIP.newId()+(n++);const now=Date.now();
       fan['requests/'+id]={id,no:SHIP.newNo(),at:now,day:SHIP.ymd(new Date()),by:requester(),dept:dept(),method:$('xMethod').value,dest:$('xDest').value,purpose:$('xPurpose').value,orderNo:'',extNo:s.extNo||'',orderer:s.orderer||'',name:s.name,phone:s.phone||'',phone2:s.phone2||'',zip:s.zip||'',addr:s.addr||'',msg:s.msg||'',wish:s.wish||'',bulkRef:s.bulkRef||'',memo:'',batch,...($('xTag').value.trim()?{cjTag:$('xTag').value.trim()}:{}),
-        items:s.items.map(it=>{const p=byCode.get(it.code);const o={code:it.code,label:label(p),qty:it.qty,raw:it.raw||null};const b=SHIP.normBrand(it.raw&&it.raw.brand);if(b)o.brand=b;return o}),wh:'',status:'req',src:s.src};
-      fan['reqSrc/'+SHIP.fbKey(s.src)]=id;
+        items:s.items.map(it=>{const p=byCode.get(it.code);const o={code:it.code,label:label(p),qty:it.qty,raw:it.raw||null};if(it.note)o.note=it.note;const b=SHIP.normBrand(it.raw&&it.raw.brand);if(b)o.brand=b;return o}),wh:'',status:'req',src:s.src};
+      if(X.fmt==='pod')s.items.forEach(it=>{fan['reqSrc/'+SHIP.fbKey(it.src)]=id});else fan['reqSrc/'+SHIP.fbKey(s.src)]=id;
       if(X.pdf){fan['reqPhotos/'+id+'/doc']={at:now,by:requester(),name:X.file||'발주서.pdf',data:X.pdf};fan['requests/'+id].docName=X.file||'발주서.pdf'}  // 발주서 원본 (박스에 붙일 출력용)
       s.items.forEach(it=>{if(it.how==='pick'||it.how==='guess')fan['reqMap/'+X.fmt+'/'+SHIP.fbKey(it.ext)]=it.code})}
     try{await update(ref(fdb,ROOT),fan);SLACK.batch(batch.title,Object.keys(fan).filter(k=>/^requests\/[^/]+$/.test(k)).map(k=>fan[k]));$('xMsg').className='msg';$('xMsg').textContent=go.length+(X.fmt==='lotte'?'건':'명')+' 요청을 보냈어요. 요청 현황에서 볼 수 있어요.';X=null;$('xBox').hidden=true}
