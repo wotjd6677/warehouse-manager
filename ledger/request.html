@@ -854,13 +854,15 @@ function startReqApp(){
     if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){try{const buf=await f.arrayBuffer();r=await readPdf(buf);if(r&&f.size<8e6)pdfData=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res('');fr.readAsDataURL(f)})}catch(err){msg.className='msg err';msg.textContent='PDF를 읽지 못했어요. 인터넷 연결을 확인하거나, 글자를 고를 수 있는 PDF인지 확인해주세요.';return}}
     else{let aoa;try{aoa=SHIP.readSheet(await f.arrayBuffer())}catch(err){msg.className='msg err';msg.textContent='파일을 읽지 못했어요.';return}r=SHIP.parseImport(aoa)}
     if(!r||!r.ships.length){msg.className='msg err';msg.textContent='공동구매 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 외부 공동구매 발주서, 롯데마트 발주의뢰서 PDF가 아니거나 읽을 줄이 없어요.';$('xBox').hidden=true;return}
+    // 이미 요청됐는지: 요청이 남아 있을 때만 (취소한 요청은 다시 올릴 수 있게)
+    const isDup=async src=>{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(src)));if(!d.exists())return false;try{const st=await get(ref(fdb,ROOT+'/requests/'+d.val()+'/status'));return st.val()!=='cancel'}catch(e){return true}};
     if(r.fmt==='pod'){
-      await Promise.all(r.ships.flatMap(s=>s.items.map(async it=>{try{it.dup=(await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(it.src)))).exists()}catch(e){}})));
+      await Promise.all(r.ships.flatMap(s=>s.items.map(async it=>{try{it.dup=await isDup(it.src)}catch(e){}})));
       r.ships.forEach(s=>{const d=s.items.filter(i=>i.dup).length;if(d===s.items.length)s.dup=true;else if(d){s.items=s.items.filter(i=>!i.dup);s.cut=d;s.extNo=[...new Set(s.items.map(i=>i.src.split(':')[1]))].join(', ')}
         s.items=s.items.flatMap(it=>{const oc=it.raw.ocode,ps=!codeByLoc.has(oc)&&setByLoc.get(oc);if(!ps)return[it];const nm=(/YS-SET\d+/i.exec(it.ext)||[it.ext])[0];
           return ps.map(p=>({...it,qty:it.qty*p.n,fix:p.code,note:nm,raw:{...it.raw,set:nm,setQty:it.qty,per1:p.n}}))})})}
     r.ships.forEach(s=>{s.include=!s.dup;s.items.forEach(it=>{const fx=r.fmt==='pod'&&(it.fix||codeByLoc.get(it.raw.ocode));const m=fx?{code:fx,how:'code',cands:[byCode.get(fx)]}:match(r.fmt,it,extMap);it.code=m.code;it.how=m.how;it.cands=m.cands})});
-    if(r.fmt!=='pod')await Promise.all(r.ships.map(async s=>{try{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(s.src)));if(d.exists()){s.dup=true;s.include=false}}catch(e){}}));
+    if(r.fmt!=='pod')await Promise.all(r.ships.map(async s=>{try{if(await isDup(s.src)){s.dup=true;s.include=false}}catch(e){}}));
     X=r;X.file=f.name;X.pdf=pdfData;$('xTitle').value=f.name.replace(/\.[^.]+$/,'');$('xTag').value=r.fmt==='orderSheet'||r.fmt==='pod'?'공구':'';$('xMethod').value=r.method||'parcel';{const d=r.dest||$('xDest').value||'hq';fillDest($('xDest'),d);fillPurpose($('xPurpose'),d,r.purpose||$('xPurpose').value)}
     msg.textContent=r.fmt==='lotte'?(r.label+'를 읽었어요. '+r.ships[0].bulkRef+' · 품목 '+r.ships[0].items.length+'개'):(r.label+(r.fmt==='pod'?'로':'으로')+' 읽었어요. 받는 사람 '+r.ships.length+'명.'+(r.fmt==='logi'?' 받는 쪽·목적을 골라주세요.':''));$('xBox').hidden=false;renderX()};
   function prodSelect(it){
@@ -936,12 +938,19 @@ function startReqApp(){
     const rb=$('replyBox');rb.replaceChildren();const batches=new Map();
     reqs.filter(r=>r.batch&&r.at>=since&&(!mine||r.dept===d)).forEach(r=>{if(!batches.has(r.batch.id))batches.set(r.batch.id,{b:r.batch,list:[]});batches.get(r.batch.id).list.push(r)});
     const outName=b=>{const n=(b.file||b.title||'출고요청').replace(/\.[^.]+$/,'');return (/송장번호\s*필요/.test(n)?n.replace(/송장번호\s*필요/,'송장번호'):n+'_송장번호')+'.xlsx'};
-    for(const {b,list} of batches.values()){const live=list.filter(r=>r.status!=='cancel');const sent=live.filter(r=>r.status==='sent').length,part=live.filter(r=>r.tracking&&r.status!=='sent').length;
+    for(const {b,list} of batches.values()){const canc=list.filter(r=>r.status==='req'&&!r.wh&&!Object.keys(r.prog||{}).length);const live=list.filter(r=>r.status!=='cancel');const sent=live.filter(r=>r.status==='sent').length,part=live.filter(r=>r.tracking&&r.status!=='sent').length;
       const row=el('div',{class:'replyrow'});
       const btn=el('button',{type:'button',class:'btn small'+(sent===live.length&&live.length?'':' ghost'),text:'송장번호 채운 양식 받기'});btn.disabled=!(sent||part);
       btn.onclick=()=>{if(live.some(r=>r.purgedAt)){$('lMsg').className='msg err';$('lMsg').textContent='보관 기간이 지나 연락처·주소가 지워진 건이 있어 일부 칸이 비어 있어요.'}
         SHIP.downloadAoa(SHIP.replyAoa(b.fmt,list,b.head),'Sheet1',outName(b))};
-      row.append(btn,el('span',{},[el('b',{text:b.title}),el('span',{class:'sub',text:'  발송 완료 '+sent+' / '+live.length+(part?' · 일부 발송 '+part:'')+(sent<live.length?' · 남은 건은 송장번호 칸이 비어 있어요':' · 전부 채워졌어요')})]));rb.appendChild(row)}
+      row.append(btn,el('span',{},[el('b',{text:b.title}),el('span',{class:'sub',text:'  발송 완료 '+sent+' / '+live.length+(part?' · 일부 발송 '+part:'')+(sent<live.length?' · 남은 건은 송장번호 칸이 비어 있어요':' · 전부 채워졌어요')})]));
+      if(canc.length&&!list.some(r=>r.cs)){const cb=el('button',{type:'button',class:'row-del',text:'이 파일 요청 한 번에 취소 ('+canc.length+')'});cb.title='창고에서 아직 송장을 뽑지 않은 요청만 취소돼요';cb.onclick=async()=>{
+        if(!confirm(b.title+'\n\n아직 송장을 뽑지 않은 '+canc.length+'건을 모두 취소할까요?'))return;cb.disabled=true;const now=Date.now(),fan={};let ok=[];
+        try{ok=(await Promise.all(canc.map(async r=>{const v=(await get(ref(fdb,ROOT+'/requests/'+r.id))).val();return v&&v.status==='req'&&!v.wh&&!Object.keys(v.prog||{}).length?r:null}))).filter(Boolean)}catch(e){}
+        if(!ok.length){cb.disabled=false;$('lMsg').className='msg err';$('lMsg').textContent='취소할 수 있는 요청이 없어요. 창고에서 이미 송장을 뽑았을 수 있어요.';return}
+        ok.forEach(r=>{const P='requests/'+r.id+'/';fan[P+'status']='cancel';fan[P+'cancelAt']=now;fan[P+'cancelBy']=requester()});
+        try{await update(ref(fdb,ROOT),fan);$('lMsg').className='msg';$('lMsg').textContent=ok.length+'건을 취소했어요.'+(ok.length<canc.length?' 그사이 송장을 뽑은 '+(canc.length-ok.length)+'건은 남겼어요.':'')+' 같은 파일을 다시 올리면 새로 요청할 수 있어요.';SLACK.send('logi',':x: *[요청 '+ok.length+'건 취소]* '+String(b.title).replace(/[&<>]/g,' ')+' — 취소: '+String(requester()).replace(/[&<>]/g,' '))}catch(e){cb.disabled=false;$('lMsg').className='msg err';$('lMsg').textContent='취소하지 못했어요. 다시 눌러주세요.'}};row.append(cb)}
+      rb.appendChild(row)}
     $('replyWrap').hidden=!rb.children.length;
   }
   // 검수 사진 보기
