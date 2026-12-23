@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261223-1431"><title>재고 입출고 기록부</title><style>body{margin:0}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261223-1507"><title>재고 입출고 기록부</title><style>body{margin:0}
 
 /* Layout: two-pane work sheet. Left = add a record (search → fill → add). Right = the day's ledger with upload-file buttons. Stacks on phones. */
 :root{
@@ -304,6 +304,62 @@ body[data-view=cs] table.logt th:nth-child(6),body[data-view=cs] table.logt td:n
   table.shipt td.acts label.photobtn{order:-1;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   table.shipt .shipdetail table{min-width:0}
 }
+/* ===== 디자인 정리 (위치·기능 그대로, 모양만) ===== */
+:root{--r:8px}
+:root:not([data-theme="dark"]){--bg:#F4F5F7;--line:#E3E6EA;--soft:#F6F7F9;--ink:#1B2430;--muted:#66717F}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161B;--line:#2C343E;--soft:#212831;--ink:#E6EBF0;--muted:#97A3B0}}
+.wrap{max-width:1440px;padding-top:0}
+body:not([data-view=flat]) header{margin:0;padding:12px 0 2px;align-items:center}
+h1{display:inline;font-size:16px}#homeBtn{margin-left:8px;font-size:12px}
+h2{font-size:16px}
+.code,.stat,td.num,.r-meta{letter-spacing:0;font-family:var(--f-body);font-variant-numeric:tabular-nums}
+/* 위쪽 메뉴: 밑줄 탭 */
+.vnav{padding:0;margin-bottom:14px;gap:16px}
+.vtabs{gap:2px;order:1}.vrole{order:2;margin-left:auto}
+.vtabs button{border:0;background:none;border-radius:0;padding:11px 14px;font-size:15px;color:var(--muted);border-bottom:3px solid transparent}
+.vtabs button:hover{color:var(--ink)}
+.vtabs button[aria-selected=true]{background:none;color:var(--ink);border-bottom-color:var(--accent);font-weight:700}
+/* 카드·입력칸 */
+.card{border-radius:12px}body:not([data-view=flat]) .card{padding:16px}
+input,select,textarea{background:var(--paper);border-color:color-mix(in srgb,var(--line) 70%,var(--muted));border-radius:var(--r)}
+.csbox{background:none;border:0;padding:0}
+/* 고르는 버튼: 회색 바탕 + 흰색 선택 (파란색은 '실행'에만) */
+.seg.scope,.csact{background:color-mix(in srgb,var(--line) 60%,var(--soft));border:0;border-radius:9px;padding:3px;gap:2px}
+.seg.scope button,.csact button{background:none;border-radius:7px;color:var(--muted)}
+.seg.scope button[aria-pressed="true"],.csact button[aria-pressed="true"]{background:var(--paper);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.16)}
+/* 버튼 */
+.btn{border-radius:var(--r);font-weight:600}.btn.ghost{background:var(--paper);border-color:color-mix(in srgb,var(--line) 70%,var(--muted))}
+.btn:disabled{opacity:1;background:var(--soft);color:color-mix(in srgb,var(--muted) 65%,var(--paper));border:1px solid var(--line)}
+/* 표: 테두리 줄이고 글자 또렷하게 */
+.tablewrap{border:0;border-radius:0}
+th{background:var(--paper);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,var(--muted));font-weight:600}
+body:not([data-view=flat]) td{padding:10px 8px}
+.shipt tbody>tr:not(.detail):hover>td,.oost tbody>tr:hover>td,.logt tbody>tr:hover>td{background:var(--soft)}
+.pill{font-weight:600;padding:2px 8px;border-radius:6px}
+/* 출고 요청 줄 */
+.togbtn:not(.ghost){background:var(--accent-soft);color:var(--accent)}
+.sitesel{width:112px}.need{font-weight:600}
+/* 빨간 글씨는 얇게, 크게 외치지 않게 */
+.stk.out{font-weight:500}
+.logt td,.logt th{padding:7px 6px!important}table.logt th:nth-child(1){width:54px}table.logt th:nth-child(2){width:76px}table.logt th:nth-child(9){width:118px}table.logt th:nth-child(10){width:46px}
+.shiphead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);margin:6px 0 8px}.shiphead .tabs{border:0;margin:0}.shiphead .shipfind{margin:0 0 6px}
+@media (min-width:701px){
+ .shiphead .shipfind{flex-direction:row-reverse}.shiphead .shipfind input{width:300px;padding:6px 10px}
+ table.shipt td.acts{white-space:nowrap;width:1%}
+ table.shipt td.acts .togbtn,table.shipt td.acts .photobtn,table.shipt td.acts .urgbtn{display:inline-block;margin:0 0 0 4px;padding:6px 10px;font-size:13px;vertical-align:middle;min-width:0}
+ table.shipt td.acts .photobtn{padding:5px 9px}
+ body[data-view=ship] #shipMain>.scoperow{margin-top:10px}
+}
+@media (max-width:700px){
+ .vtabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.vtabs button{white-space:nowrap;padding:10px 11px;font-size:14px}
+ .vnav{gap:4px}.vrole{margin-left:0;padding-bottom:6px}
+ .shiphead{display:block}
+ table.shipt tr td{padding:0!important}table.shipt tr td.empty{padding:14px!important}
+}
+.logt .row-del,.oost .row-del{white-space:nowrap}
+/* 미출고: 상품과 재고를 한 줄에 */
+.sochip.hint{border:1px dashed var(--out)}.autop{align-self:flex-start}
+.solines{display:flex;flex-direction:column;gap:4px}.soline{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center}.soline .stk{display:inline;margin:0}.soline .sochip{border-radius:7px;padding:3px 9px;text-align:left}
 </style></head><body><div class="wrap">
   <header>
     <div>
@@ -377,18 +433,20 @@ body[data-view=cs] table.logt th:nth-child(6),body[data-view=cs] table.logt td:n
       <button class="btn ghost small" id="cjDl" type="button" disabled>전체 한 번에</button>
       <button class="row-del" id="cjOthers" type="button" hidden>다른 창고 버튼 보기</button>
       <label class="btn ghost" for="cjRes" title="여러 개를 한 번에 골라도 돼요">CJ 결과 파일 올리기</label><input id="cjRes" type="file" accept=".xlsx,.xls" multiple hidden>
+      <button class="row-del" id="cjNone" type="button">전부 체크 빼기</button>
+      <button class="row-del" id="cjSkip" type="button" hidden></button>
     </div>
     <div class="uploads" style="margin-top:-4px">
       <button class="btn ghost small" id="cjRe1" type="button" hidden>1창고 다시 받기</button>
       <button class="btn ghost small" id="cjRe2" type="button" hidden>2창고 다시 받기</button>
       <button class="btn ghost small" id="cjRe3" type="button" hidden>3창고 다시 받기</button>
-      <button class="row-del" id="cjNone" type="button">전부 체크 빼기</button>
-      <button class="row-del" id="cjSkip" type="button" hidden></button>
       <span class="sub hint">직접 고르려면 '전부 체크 빼기' 후 보낼 건만 체크하세요.</span>
     </div>
+    <div class="shiphead">
     <div class="tabs small" id="shipTabs" role="tablist"><button type="button" role="tab" data-t="todo">처리할 요청</button><button type="button" role="tab" data-t="file">송장 출력 중</button><button type="button" role="tab" data-t="sent">발송 완료</button><button type="button" role="tab" data-t="cancel">취소</button></div>
-    <div class="csonly"><span class="sub" id="csPick"></span></div>
     <div class="shipfind"><input id="shipQ" type="search" autocomplete="off" placeholder="요청번호 · 받는 분 · 상품으로 찾기" aria-label="출고 요청 찾기"><span class="sub" id="shipQn"></span></div>
+    </div>
+    <div class="csonly"><span class="sub" id="csPick"></span></div>
     <div class="tablewrap"><table class="shipt"><thead><tr><th>요청일 · 번호</th><th>방식</th><th>목적 · 요청 부서</th><th>받는 사람</th><th>상품 · 출고 창고</th><th>상태</th><th></th></tr></thead><tbody id="shipBody"></tbody></table></div>
     <div class="msg" id="shipMsg"></div>
     <details class="settings" id="bcTool"><summary>바코드 라벨 직접 출력 (상품 골라서)</summary>
@@ -1176,11 +1234,11 @@ const SLACK = (() => {
   // ===== 사방넷 재고 (재고현황조회 I 엑셀을 하루 한 번 올림) — 가용 재고 · 0 이하 = 품절 =====
   let stock={},stockMeta=null;
   onValue(ref(fdb,ROOT+'/stock'),sn=>{stock=sn.val()||{}},()=>{});
-  onValue(ref(fdb,ROOT+'/stockMeta'),sn=>{stockMeta=sn.val();dayUpDraw();const m=$('stkMeta');if(m)m.textContent=stockMeta?'사방넷 재고 기준: '+md(ymd(new Date(stockMeta.at)))+' '+String(new Date(stockMeta.at).getHours()).padStart(2,'0')+':'+String(new Date(stockMeta.at).getMinutes()).padStart(2,'0')+' ('+(stockMeta.n||0)+'개 상품)':'사방넷 재고 아직 안 올림'},()=>{});
+  onValue(ref(fdb,ROOT+'/stockMeta'),sn=>{stockMeta=sn.val();dayUpDraw();try{oosAutoPick()}catch(e){}const m=$('stkMeta');if(m)m.textContent=stockMeta?'사방넷 재고 기준: '+md(ymd(new Date(stockMeta.at)))+' '+String(new Date(stockMeta.at).getHours()).padStart(2,'0')+':'+String(new Date(stockMeta.at).getMinutes()).padStart(2,'0')+' ('+(stockMeta.n||0)+'개 상품)':'사방넷 재고 아직 안 올림'},()=>{});
   // 기록부에 있지만 아직 사방넷에 안 올린 입출고 (창고별 ±)
   const stkPend=code=>{const d={w1:0,w2:0};const k=w=>w==='1창고'?'w1':w==='2창고'?'w2':'';entries.concat(past).forEach(r=>{if(r.uploadedAt||r.code!==code||!(r.qa>0))return;
     if(r.kind==='out'&&k(r.wh))d[k(r.wh)]-=r.qa;else if(r.kind==='in'&&k(r.wh))d[k(r.wh)]+=r.qa;else if(r.kind==='move'){if(k(r.wh))d[k(r.wh)]-=r.qa;if(k(r.to))d[k(r.to)]+=r.qa}});return d};
-  const stkText=code=>{const v=stock[code];if(!v)return '';const pd=stkPend(code);const f=(w,n)=>v[w]===undefined?'':n+' '+v[w]+(v[w]<=0?'(품절)':'')+(pd[w]?' [안 올린 기록 '+(pd[w]>0?'+':'')+pd[w]+']':'');
+  const stkText=code=>{const v=stock[code];if(!v)return '';const pd=stkPend(code);const f=(w,n)=>v[w]===undefined?'':n+' '+v[w]+(v[w]<=-500?'(재고 관리 안 함)':v[w]<=0?'(품절)':'')+(pd[w]?' [안 올린 기록 '+(pd[w]>0?'+':'')+pd[w]+']':'');
     return '재고 '+[f('w1','1창고'),f('w2','2창고')].filter(Boolean).join(' · ')};
   const stkCls=(code,wh)=>{const v=stock[code]||{},no=w=>v[w]===undefined||v[w]<=0;return 'stk'+((wh==='1창고'?no('w1'):wh?no('w2'):no('w1')&&no('w2'))?' out':'')};  // 창고를 알면 그 창고 재고로 색을 정함 (3창고 재고 = 2창고)
   const stkEl=(code,wh)=>{const t=stkText(code);return t?el('span',{class:stkCls(code,wh),text:t}):null};
@@ -2339,7 +2397,7 @@ const SLACK = (() => {
   function startOos(){
     $('oosCard').hidden=false;
     startRp();startClaim();
-    onValue(ref(fdb,ROOT+'/oos'),sn=>{const v=sn.val()||{};oosAll=Object.values(v).filter(x=>x&&x.trk);oosPurge();renderOos()},()=>{$('oosMsg').className='msg err';$('oosMsg').textContent='미출고 목록을 불러오지 못했어요. (Firebase 규칙에 ledger/oos 가 들어갔는지 확인)'});
+    onValue(ref(fdb,ROOT+'/oos'),sn=>{const v=sn.val()||{};oosAll=Object.values(v).filter(x=>x&&x.trk);oosPurge();renderOos();oosAutoPick()},()=>{$('oosMsg').className='msg err';$('oosMsg').textContent='미출고 목록을 불러오지 못했어요. (Firebase 규칙에 ledger/oos 가 들어갔는지 확인)'});
   }
   // ===== 대체송장: CS가 송장번호·고칠 내용을 남기면 창고가 CJ 프로그램에서 다시 뽑고 [출력함] =====
   // ===== 새 버전 알림: 올라간 파일 앞부분의 버전 표시만 가볍게 읽어 비교 (10분마다 · 화면으로 돌아올 때) =====
@@ -2460,14 +2518,26 @@ const SLACK = (() => {
         b1.onclick=()=>oosSet(x,'shipped',x.swapFrom?'swap':'');bp.onclick=()=>oosSet(x,'shipped','pre');b2.onclick=()=>oosSet(x,'cancel');bs.onclick=()=>oosSwap(x,under());if(x.smsAt){const bu=B('문자 표시 취소');bu.onclick=()=>update(ref(fdb,ROOT),{['oos/'+x.id+'/smsAt']:null,['oos/'+x.id+'/smsBy']:null}).then(()=>oosMsg(x.trk+' 문자 보냄 표시를 지웠어요.')).catch(()=>oosMsg('저장하지 못했어요.',true));more.push(bu)}b1.className='oosbtn main';b2.className='oosbtn';acts.append(b1,b2,el('details',{class:'oosmore'},[el('summary',{text:'더보기'}),be,bp,bs,...more,dx]))}
       else{const u=el('button',{type:'button',class:'row-del',text:'되돌리기'});u.onclick=()=>oosSet(x,'wait');acts.append(u,dx)}
       const cl=clmOf(x);const st=el('span',{},[cl?el('span',{class:'pill '+(/취소/.test(cl.k)?'urgent':/반품/.test(cl.k)?'end':'c'),text:cl.k+(cl.done?' 완료 '+md(cl.done.slice(0,10)):cl.at?' '+md(cl.at.slice(0,10)):''),title:[cl.st&&'주문상태: '+cl.st,cl.why].filter(Boolean).join(' · ')}):null,x.status==='wait'?el('span',{class:'pill wait',text:'미출고'}):el('span',{class:'pill '+(x.status==='shipped'?'i':'done'),text:oosStText(x)+(x.doneAt?' '+md(ymd(new Date(x.doneAt))):'')}),x.swapFrom?el('span',{class:'pill c',text:'옵션 교환',title:'원래: '+x.swapFrom}):null,x.smsAt?el('span',{class:'pill i',text:'문자 '+md(ymd(new Date(x.smsAt))),title:'문자 보냄 '+(x.smsBy||'')}):null]);
-      tb.appendChild(el('tr',{class:fresh?'newrow':''},[el('td',{class:'code',text:md(x.day)}),el('td',{text:x.wh||'—'}),el('td',{},[x.ls&&(x.ls.length>1||x.ls[0].q>1)&&x.status==='wait'?el('div',{class:'sochips'},[el('span',{class:'sub',text:oosNeedPick(x)?'품절 상품을 눌러 고르세요:':'품절 상품 · 수량:'}),...x.ls.map(l=>{const on=(x.so||[]).includes(l.c);const b=el('button',{type:'button',class:'sochip'+(on?' on':''),text:l.l+' × '+l.q,'aria-pressed':String(on)});b.onclick=()=>{const so=new Set(x.so||[]);on?so.delete(l.c):so.add(l.c);update(ref(fdb,ROOT),{['oos/'+x.id+'/so']:[...so]}).then(oosRefocus).catch(()=>oosMsg('저장하지 못했어요.',true))};b.tabIndex=-1;b.onmousedown=e=>e.preventDefault();
-          if(!on)return b;const sq=(x.sq&&x.sq[l.c])||l.q;const qi=el('input',{type:'number',min:'1',max:String(l.q),value:String(sq),style:'width:52px','aria-label':'품절 수량',title:'주문 '+l.q+'개 중 품절 수량'});
+      tb.appendChild(el('tr',{class:fresh?'newrow':''},[el('td',{class:'code',text:md(x.day)}),el('td',{text:x.wh||'—'}),el('td',{},[x.ls&&(x.ls.length>1||x.ls[0].q>1)&&x.status==='wait'?el('div',{class:'solines'},[el('div',{class:'soline'},[el('span',{class:'sub',text:oosNeedPick(x)?(oosGuess(x).ok?'재고가 다 있어요 — 보낼 수 있는지 확인하거나 품절 상품을 누르세요:':'품절 상품을 눌러 고르세요:'):(x.ls.some(l=>l.q>1)?'품절 상품 · 수량:':'품절 상품:')}),x.soBy==='a'&&x.so&&x.so.length?el('span',{class:'pill wait autop',text:'자동',title:'재고 기준으로 프로그램이 골랐어요. 틀리면 상품을 눌러 바꿔주세요'}):null]),...x.ls.map(l=>{const hint=oosNeedPick(x)&&oosGuess(x).hint===l.c;const w0=(n)=>{const so=soOf(l.c);return el('div',{class:'soline'},[n,hint?el('span',{class:'pill o',text:'추천'}):null,stkEl(l.c,x.wh),so?soPill(so):null])};const on=(x.so||[]).includes(l.c);const b=el('button',{type:'button',class:'sochip'+(on?' on':hint?' hint':''),text:l.l+' × '+l.q,'aria-pressed':String(on)});b.onclick=()=>{const so=new Set(x.so||[]);on?so.delete(l.c):so.add(l.c);update(ref(fdb,ROOT),{['oos/'+x.id+'/so']:[...so],['oos/'+x.id+'/soBy']:'m'}).then(oosRefocus).catch(()=>oosMsg('저장하지 못했어요.',true))};b.tabIndex=-1;b.onmousedown=e=>e.preventDefault();
+          if(!on||!(l.q>1))return w0(b);const sq=(x.sq&&x.sq[l.c])||l.q;const qi=el('input',{type:'number',min:'1',max:String(l.q),value:String(sq),style:'width:52px','aria-label':'품절 수량',title:'주문 '+l.q+'개 중 품절 수량'});
           qi.onchange=()=>{let v=Math.max(1,Math.min(l.q,parseInt(qi.value,10)||l.q));update(ref(fdb,ROOT),{['oos/'+x.id+'/sq/'+l.c]:v===l.q?null:v}).then(oosRefocus).catch(()=>oosMsg('저장하지 못했어요.',true))};
-          return el('span',{class:'sqwrap'},[b,qi,el('span',{class:'sub',text:'개 품절'+(sq<l.q?' (주문 '+l.q+'개)':'')})])})]):el('div',{text:x.ls&&x.so&&x.so.length&&x.ls.length>1?oosProds(x).join(', '):(x.item||'')}),x.swapFrom?el('div',{class:'sub',text:'원래: '+x.swapFrom}):null,x.ls&&x.status==='wait'?el('div',{class:'sopills'},(x.so&&x.so.length?x.ls.filter(l=>x.so.includes(l.c)):x.ls).map(l=>soOf(l.c)).filter(Boolean).map(soPill)):null,x.ls&&x.status==='wait'?el('div',{},(()=>{const L=x.so&&x.so.length?x.ls.filter(l=>x.so.includes(l.c)):x.ls;return L.map(l=>{const e=stkEl(l.c,x.wh);if(e&&L.length>1)e.textContent=String(l.l||'').replace(/^[A-Za-z0-9\-]+\.\s*/,'').slice(0,18)+' · '+e.textContent;return e}).filter(Boolean)})()):null]),el('td',{class:'code',text:x.trk}),el('td',{text:x.platform||(x.src&&x.src.startsWith('cs:')?'CS 품절 등록':'')}),
+          return w0(el('span',{class:'sqwrap'},[b,qi,el('span',{class:'sub',text:'개 품절'+(sq<l.q?' (주문 '+l.q+'개)':'')})]))})]):el('div',{text:x.ls&&x.so&&x.so.length&&x.ls.length>1?oosProds(x).join(', '):(x.item||'')}),x.swapFrom?el('div',{class:'sub',text:'원래: '+x.swapFrom}):null,x.ls&&x.status==='wait'&&!(x.ls.length>1||x.ls[0].q>1)?el('div',{class:'soline'},[stkEl(x.ls[0].c,x.wh),soOf(x.ls[0].c)?soPill(soOf(x.ls[0].c)):null]):null]),el('td',{class:'code',text:x.trk}),el('td',{text:x.platform||(x.src&&x.src.startsWith('cs:')?'CS 품절 등록':'')}),
         el('td',{},[el('div',{text:x.name||(x.status!=='wait'&&x.src!=='scan'?'(지움)':'')}),x.phone?el('div',{class:'code',text:x.phone}):null]),el('td',{},[st]),acts]))});
   }
   // 제품별 / 일자별 묶어 보기 — 줄을 누르면 그 제품·날짜의 송장 목록으로
   // 품절 상품: 합포장이면 어느 상품이 품절인지 골라야 제품별로 묶임
+  // ===== 품절 상품 자동 고르기 (합포장) =====
+  //  ① 품절현황에 있고 재고 0 이하 → ② 재고 마이너스 → 자동으로 고름. ③ 둘 다 없고 재고 0~5개가 하나뿐이면 '추천'만
+  //  재고가 -500 이하면 재고를 관리하지 않는 상품으로 보고 제외. 사람이 한 번 고르거나 풀면(soBy:'m') 자동으로 안 바꿈
+  const OOS_NOSTOCK=-500;
+  const oosStkN=(x,c)=>{const v=stock[c],k=x.wh==='1창고'?'w1':'w2';return v&&v[k]!==undefined&&v[k]!==''&&!isNaN(v[k])?Number(v[k]):null};
+  const oosGuess=x=>{const L=(x.ls||[]).map(l=>({c:l.c,n:oosStkN(x,l.c),r:!!soOf(l.c)})).filter(l=>l.n!==null&&l.n>OOS_NOSTOCK);
+    let p=L.filter(l=>l.r&&l.n<=0);if(!p.length)p=L.filter(l=>l.n<0);if(p.length)return{auto:p.map(l=>l.c)};
+    const z=L.filter(l=>l.n<=5);return z.length===1?{hint:z[0].c}:{ok:!z.length&&(x.ls||[]).every(l=>oosStkN(x,l.c)!==null)}};
+  let oosAutoT=0;
+  function oosAutoPick(){clearTimeout(oosAutoT);oosAutoT=setTimeout(async()=>{if(!authUser||!stockMeta||Date.now()-stockMeta.at>36*36e5)return;const fan={};let n=0;
+    oosAll.forEach(x=>{if(x.status!=='wait'||!oosNeedPick(x)||x.soBy==='m')return;const g=oosGuess(x);if(!g.auto)return;fan['oos/'+x.id+'/so']=g.auto;fan['oos/'+x.id+'/soBy']='a';n++});
+    if(!n)return;try{await update(ref(fdb,ROOT),fan);oosMsg('합포장 '+n+'건의 품절 상품을 재고 기준으로 자동으로 골랐어요 (\'자동\' 표시). 틀리면 상품을 눌러 바꿔주세요.')}catch(e){}},1200)}
   const oosNeedPick=x=>x.ls&&x.ls.length>1&&!(x.so&&x.so.length);
   const OOS_PICK='(품절 상품 고르기) ';  // 합포장인데 어느 상품이 품절인지 안 고른 건 — 상품 조합별로 묶음
   const oosProds=x=>{if(x.ls&&x.ls.length){if(x.so&&x.so.length)return x.ls.filter(l=>x.so.includes(l.c)).map(l=>l.l);if(x.ls.length===1)return[x.ls[0].l];return[OOS_PICK+[...new Set(x.ls.map(l=>custName(l.l)))].sort().join(' + ')]}return[x.item||'(품명 없음)']};
@@ -2497,7 +2567,7 @@ const SLACK = (() => {
           td.append(bn)}else if(pick){/* 이 묶음 전체에 품절 상품 한 번에 고르기 */const W=o.xs.filter(x=>x.status==='wait'&&oosNeedPick(x));const ls=(W[0]||o.xs[0]).ls||[];td.appendChild(el('div',{class:'sub',text:'품절인 상품을 눌러 '+W.length+'건에 한 번에:'}));
           ls.forEach(l=>{const b=el('button',{type:'button',class:'row-del',text:custName(l.l)});b.onclick=async e=>{e.stopPropagation();const T=W.filter(x=>x.ls.some(y=>y.c===l.c));if(!T.length)return;
             if(!confirm('"'+custName(l.l)+'"을(를) 품절 상품으로 '+T.length+'건에 한 번에 고를까요?\n(여러 개가 품절이면 하나 고른 뒤 목록에서 나머지를 추가로 눌러주세요)'))return;
-            const fan={};T.forEach(x=>{fan['oos/'+x.id+'/so']=[l.c]});try{await update(ref(fdb,ROOT),fan);oosMsg(T.length+'건의 품절 상품을 "'+custName(l.l)+'"(으)로 골랐어요.')}catch(er){oosMsg('저장하지 못했어요.',true)}};td.appendChild(b)})}
+            const fan={};T.forEach(x=>{fan['oos/'+x.id+'/so']=[l.c];fan['oos/'+x.id+'/soBy']='m'});try{await update(ref(fdb,ROOT),fan);oosMsg(T.length+'건의 품절 상품을 "'+custName(l.l)+'"(으)로 골랐어요.')}catch(er){oosMsg('저장하지 못했어요.',true)}};td.appendChild(b)})}
         else td.appendChild(el('span',{class:'sub',text:o.xs.some(x=>x.smsAt)?'보냄':'번호 없음'}));tr.appendChild(td)}
       tr.title=byItem?'이 제품 송장 목록 보기':'이 날짜를 제품별로 보기';tr.onclick=()=>{if(byItem){$('oosQ').value=o.k.startsWith(OOS_PICK)?((o.xs[0].ls||[])[0]||{}).l||'':o.k;oosView='list'}else{oosDay=o.k;oosView='item'}renderOos()};tb.appendChild(tr)})}
   async function oosSet(x,st,how){setTimeout(oosRefocus,50);const fan={['oos/'+x.id+'/how']:how||null,['oos/'+x.id+'/status']:st,['oos/'+x.id+'/doneAt']:st==='wait'?null:Date.now(),['oos/'+x.id+'/doneBy']:st==='wait'?null:byName()};
@@ -2538,7 +2608,7 @@ const SLACK = (() => {
     const iI=mk(x.item,'품명','200px'),iN=mk(x.name,'받는 분','90px'),iP=mk(x.phone,'전화번호','120px'),iO=mk(x.orderNo,'주문번호 (선택)','130px');
     const ok=el('button',{type:'button',class:'row-del',text:'저장'}),no=el('button',{type:'button',class:'row-del',text:'닫기'});
     ok.onclick=async()=>{const fan={};[['item',iI],['name',iN],['phone',iP],['orderNo',iO]].forEach(([k,i])=>{const v=i.value.trim();if(v!==(x[k]||''))fan['oos/'+x.id+'/'+k]=v});
-      if(iI.value.trim()!==(x.item||'')&&x.ls){fan['oos/'+x.id+'/ls']=null;fan['oos/'+x.id+'/so']=null}
+      if(iI.value.trim()!==(x.item||'')&&x.ls){fan['oos/'+x.id+'/ls']=null;fan['oos/'+x.id+'/so']=null;fan['oos/'+x.id+'/soBy']=null}
       if(!Object.keys(fan).length)return renderOos();try{await update(ref(fdb,ROOT),fan);oosMsg(x.trk+' 정보를 고쳤어요.')}catch(e){oosMsg('저장하지 못했어요.',true)}};
     no.onclick=renderOos;[iI,iN,iP,iO].forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')ok.click()});
     acts.replaceChildren(el('div',{class:'oosedit'},[iI,iN,iP,iO,ok,no]));iI.focus()}
