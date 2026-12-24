@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261223-1507"><title>재고 입출고 기록부</title><style>body{margin:0}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261224-1523"><title>재고 입출고 기록부</title><style>body{margin:0}
 
 /* Layout: two-pane work sheet. Left = add a record (search → fill → add). Right = the day's ledger with upload-file buttons. Stacks on phones. */
 :root{
@@ -357,6 +357,7 @@ body:not([data-view=flat]) td{padding:10px 8px}
  table.shipt tr td{padding:0!important}table.shipt tr td.empty{padding:14px!important}
 }
 .logt .row-del,.oost .row-del{white-space:nowrap}
+.ohpw{display:flex;flex-direction:row;align-items:center;gap:6px}.ohpw input{width:130px}.ohsum{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 /* 미출고: 상품과 재고를 한 줄에 */
 .sochip.hint{border:1px dashed var(--out)}.autop{align-self:flex-start}
 .solines{display:flex;flex-direction:column;gap:4px}.soline{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center}.soline .stk{display:inline;margin:0}.soline .sochip{border-radius:7px;padding:3px 9px;text-align:left}
@@ -518,6 +519,13 @@ body:not([data-view=flat]) td{padding:10px 8px}
     <div class="sub" id="rpOrd"></div>
     <div class="msg" id="rpMsg" role="status"></div>
     <table class="rptab"><tbody id="rpBody"></tbody></table>
+  </section>
+  <section class="card v v-oos v-ship" id="ohCard" hidden aria-labelledby="ohH">
+    <h2 id="ohH">오늘의집 송장 넣기 <span class="sub">예약출고(업체직접배송) 건</span></h2>
+    <p class="sub">오늘의집 <b>주문배송 내역</b> 엑셀을 올리면, 송장번호가 비어 있는 직접배송 주문에 CJ 송장을 찾아 <b>오늘의집 송장 일괄 업로드 양식</b>으로 받아요. 엑셀의 이름·연락처·주소는 읽지 않고, 파일과 비밀번호는 저장하지 않아요.</p>
+    <div class="uploads"><label for="ohPw" class="ohpw">파일 비밀번호<input id="ohPw" type="password" autocomplete="off" placeholder="있을 때만"></label>
+      <label class="btn" for="ohFile">오늘의집 엑셀 고르기</label><input id="ohFile" type="file" accept=".xlsx,.xls" hidden><span class="msg" id="ohMsg" role="status"></span></div>
+    <div id="ohRes" hidden></div>
   </section>
   <p class="card v v-oos sub" id="oosNeed">미출고(품절) 송장은 받는 분 정보가 있어서, <b>출고 요청</b> 탭에서 로그인한 뒤에 보여요.</p>
 
@@ -2730,6 +2738,7 @@ const SLACK = (() => {
        for(let r=1;r<aoa.length;r++){const R=aoa[r];const t=ordKey(R[c.t]);const code=String(R[c.code]||'').trim();let o=R[c.o];if(!t||t.length<11||!code||o===''||o==null)continue;
          o=typeof o==='number'?String(Math.round(o)):String(o).replace(/[.#$\[\]\/]/g,'').trim();const q=Math.max(1,Math.round(+R[c.q]||1));const m=c.m>=0?String(R[c.m]||'').replace(/\|/g,' ').trim():'';
          const po=c.po>=0?(typeof R[c.po]==='number'?String(Math.round(R[c.po])):String(R[c.po]||'')).replace(/\|/g,' ').trim():'';fan['ord/'+t+'/'+o]=code+'|'+q+'|'+m+'|'+day+(po?'|'+po:'');tk.add(t);n++;
+         if(m==='오늘의집'&&po)po.split(/[ ,]+/).forEach(p=>{if(!/^\d{6,12}$/.test(p))return;const k='ord/p'+p+'/'+t,c0=fan[k];fan[k]=c0?(c0.split('|').includes(code)?c0:c0+'|'+code):code});  // 오늘의집 주문번호로 송장 찾기용
          /* 받는 분 이름·전화: 품절 문자용으로 14일만 (따로 저장, 지난 건 자동 삭제) */
          if(c.n>=0||c.p>=0){const nm=c.n>=0?String(R[c.n]||'').trim():'',ph=c.p>=0?String(R[c.p]||'').trim():'',ph2=c.p2>=0?String(R[c.p2]||'').trim():'';if(nm||ph)fan['ordPii/'+t]=Object.assign({n:nm,p:ph,at:now},ph2&&ph2!==ph?{p2:ph2}:{})}}
        const keys=Object.keys(fan);
@@ -2739,6 +2748,63 @@ const SLACK = (() => {
      await ordPiiPurge();if(window.__oosRefill)await window.__oosRefill(true);
      msg('다 올렸어요: 주문 줄 '+tot.toLocaleString()+'개 · 송장 '+totT.toLocaleString()+'개. 이제 CS 처리·미출고에서 송장번호를 넣으면 상품이 떠요.');await ordInfo()};
    onAuthStateChanged(auth,u=>setTimeout(()=>{ordInfo();if(u)ordPiiPurge()},300));}
+
+  // ===== 오늘의집 송장 넣기: 주문배송 내역 엑셀 → 송장 일괄 업로드 양식 =====
+  {const msg=(t,e)=>{const m=$('ohMsg');m.className='msg'+(e?' err':'');m.textContent=t};
+   onAuthStateChanged(auth,u=>{$('ohCard').hidden=!u});
+   const cat=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;a.forEach(x=>{o.set(x,i);i+=x.length});return o};
+   const b64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)),le=n=>new Uint8Array([n&255,n>>>8&255,n>>>16&255,n>>>24&255]);
+   // 암호 걸린 엑셀(오늘의집 다운로드) 풀기 — 이 PC 안에서만 계산
+   async function aesDec(key,iv,data){const k=await crypto.subtle.importKey('raw',key,'AES-CBC',false,['encrypt','decrypt']);const last=data.slice(data.length-16);
+     const pad=new Uint8Array(await crypto.subtle.encrypt({name:'AES-CBC',iv:last},k,new Uint8Array(0)));return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CBC',iv},k,cat(data,pad)))}
+   async function unlock(buf,pw){const cf=XLSX.CFB.read(new Uint8Array(buf),{type:'array'});const F=n=>{const f=XLSX.CFB.find(cf,n);return f&&new Uint8Array(f.content)};const info=F('EncryptionInfo'),pk=F('EncryptedPackage');if(!info||!pk)throw new Error('format');
+     if(info[0]!==4||info[2]!==4)throw new Error('format');const x=new DOMParser().parseFromString(new TextDecoder().decode(info.slice(8)).replace(/\0+$/,''),'text/xml');
+     const kd=x.getElementsByTagNameNS('*','keyData')[0],ek=x.getElementsByTagNameNS('*','encryptedKey')[0];const alg=h=>h.replace(/^SHA-?(\d+)$/,'SHA-$1');const hs=async(a,d)=>new Uint8Array(await crypto.subtle.digest(a,d));
+     const fit=(h,n)=>{const o=new Uint8Array(n).fill(0x36);o.set(h.slice(0,n));return o};
+     const a=alg(ek.getAttribute('hashAlgorithm')),salt=b64(ek.getAttribute('saltValue')),kb=+ek.getAttribute('keyBits')/8,p16=new Uint8Array(pw.length*2);for(let i=0;i<pw.length;i++){const c=pw.charCodeAt(i);p16[i*2]=c&255;p16[i*2+1]=c>>8}
+     let h=await hs(a,cat(salt,p16));const spin=+ek.getAttribute('spinCount'),b=new Uint8Array(4+h.length);
+     for(let i=0;i<spin;i++){b.set(le(i));b.set(h,4);h=new Uint8Array(await crypto.subtle.digest(a,b))}
+     const bk=async v=>fit(await hs(a,cat(h,new Uint8Array(v))),kb);const vi=await aesDec(await bk([0xfe,0xa7,0xd2,0x76,0x3b,0x4b,0x9e,0x79]),salt,b64(ek.getAttribute('encryptedVerifierHashInput')));
+     const vh=await aesDec(await bk([0xd7,0xaa,0x0f,0x6d,0x30,0x61,0x34,0x4e]),salt,b64(ek.getAttribute('encryptedVerifierHashValue')));const ck=await hs(a,vi.slice(0,+ek.getAttribute('saltSize')));if(!ck.every((c,i)=>c===vh[i]))throw new Error('pw');
+     const key=(await aesDec(await bk([0x14,0x6e,0x0b,0xe7,0xab,0xac,0xd0,0xd6]),salt,b64(ek.getAttribute('encryptedKeyValue')))).slice(0,+kd.getAttribute('keyBits')/8);
+     const ka=alg(kd.getAttribute('hashAlgorithm')),ks=b64(kd.getAttribute('saltValue')),size=new DataView(pk.buffer,pk.byteOffset).getUint32(0,true),out=[];
+     for(let i=0,o=8;o<pk.length;i++,o+=4096){const seg=pk.slice(o,o+4096),n=seg.length-seg.length%16;if(!n)break;out.push(await aesDec(key,fit(await hs(ka,cat(ks,le(i))),16),seg.slice(0,n)))}
+     return cat(...out).slice(0,size)}
+   const TPL=[['** 다운로드 받은 행의 정보를 절대 변경하지 마세요.','',''],['주문옵션번호','택배사','송장번호'],['필수','조건부 필수','조건부 필수'],['송장정보를 등록할 주문옵션번호를 입력해주세요.\n\n업체직접배송인 경우 주문옵션번호 입력후 택배사, 송장번호 열을 입력하지 않고 양식을 업로드 하면 배송중 상태로 변경됩니다.','택배사 정보를 코드로 입력해주세요.\n\n택배배송의 경우 필수 입력입니다.','송장번호를 입력해주세요.\n\n택배배송의 경우 필수 입력입니다.']];
+   const OH_CJ=1;  // 오늘의집 택배사 코드: CJ대한통운
+   $('ohFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const box=$('ohRes');box.hidden=true;box.replaceChildren();if(!authUser)return msg('먼저 로그인해주세요.',true);
+     msg('읽는 중…');await new Promise(r=>setTimeout(r,30));let aoa;
+     try{let buf=await f.arrayBuffer();const u=new Uint8Array(buf);
+       if(u[0]===0xD0&&u[1]===0xCF&&XLSX.CFB.find(XLSX.CFB.read(u,{type:'array'}),'EncryptedPackage')){const pw=$('ohPw').value;if(!pw){msg('비밀번호가 걸린 파일이에요. 왼쪽 칸에 파일 비밀번호를 넣고 다시 골라주세요.',true);$('ohPw').focus();return}
+         msg('비밀번호 푸는 중… 몇 초 걸려요.');buf=await unlock(buf,pw)}
+       const wb=XLSX.read(buf,{type:'array'});aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''})}
+     catch(x){return msg(x&&x.message==='pw'?'비밀번호가 맞지 않아요.':'파일을 읽지 못했어요. 엑셀에서 열어 비밀번호 없이 저장한 뒤 다시 올려주세요.',true)}
+     $('ohPw').value='';
+     const hi=aoa.findIndex(r=>r.some(c=>String(c).replace(/\s/g,'')==='주문옵션번호')),H=(aoa[hi]||[]).map(x=>String(x).replace(/\s/g,'')),ix=n=>H.indexOf(n);
+     const c={no:ix('주문번호'),op:ix('주문옵션번호'),oc:ix('옵션자체관리코드'),pn:ix('상품명'),on:ix('옵션명'),q:ix('수량'),pay:ix('주문결제완료일'),way:ix('배송방법'),trk:ix('운송장번호'),st:ix('주문상태')};
+     if(hi<0||c.no<0||c.way<0||c.trk<0)return msg('오늘의집 주문배송 내역 엑셀이 아니에요 (주문번호·주문옵션번호·배송방법·운송장번호 칸이 필요해요).',true);
+     const V=(r,i)=>i<0?'':String(r[i]??'').trim();
+     const L=aoa.slice(hi+1).filter(r=>V(r,c.op)&&/직접/.test(V(r,c.way))&&!V(r,c.trk)&&!/취소|환불|반품|교환|배송완료|구매확정/.test(V(r,c.st))).map(r=>({no:V(r,c.no).replace(/\D/g,''),op:V(r,c.op),oc:V(r,c.oc),nm:V(r,c.pn),on:V(r,c.on),q:V(r,c.q),pay:V(r,c.pay).slice(0,10),st:V(r,c.st)}));
+     if(!L.length)return msg('송장번호가 비어 있는 직접배송 주문이 없어요.');
+     const locs=new Map();products.forEach(p=>{const k=String(p.loc||'').trim();if(k&&!locs.has(k))locs.set(k,p.code)});
+     const nos=[...new Set(L.map(l=>l.no))].filter(Boolean),M={};
+     try{for(let a=0;a<nos.length;a+=50){msg('송장 찾는 중… '+Math.min(a+50,nos.length)+' / '+nos.length);await Promise.all(nos.slice(a,a+50).map(async n=>{M[n]=(await get(ref(fdb,ROOT+'/ord/p'+n))).val()||{}}))}}catch(x){return msg('송장을 찾지 못했어요. 로그인·인터넷을 확인해주세요.',true)}
+     const ok=[],chk=[],none=[];
+     L.forEach(l=>{const all=Object.entries(M[l.no]||{}),cm=claimIdx.get('p'+l.no);const code=locs.get(l.oc)||'';let T=all;if(T.length>1&&code){const h=T.filter(([,v])=>String(v).split('|').includes(code));if(h.length)T=h}
+       l.t=T.map(x=>x[0]);
+       if(!all.length)return none.push(Object.assign(l,{why:'송장 없음'}));if(cm)return chk.push(Object.assign(l,{why:(cm.k||'클레임')+(cm.st?' · '+cm.st:'')}));
+       if(T.length>1)return chk.push(Object.assign(l,{why:'송장 '+T.length+'장'}));if(!/^6\d{11}$/.test(T[0][0]))return chk.push(Object.assign(l,{why:'CJ 번호가 아닐 수 있음'}));ok.push(l)});
+     msg('');const stamp=today().replace(/-/g,'');
+     const form=(R,nm)=>SHIP.downloadAoa(TPL.concat(R.map(l=>[l.op,OH_CJ,l.t[0]])),'시트1','오늘의집_송장업로드_'+nm+'.xlsx',[24,14,20]);
+     const b1=el('button',{type:'button',class:'btn',text:'업로드 양식 받기 ('+ok.length+'줄)'});b1.disabled=!ok.length;b1.onclick=()=>{form(ok,stamp+'_'+ok.length+'줄');msg('받았어요. 오늘의집에 그대로 올리면 돼요.')};
+     const b2=el('button',{type:'button',class:'btn ghost',text:'1줄만 받기 (테스트용)'});b2.disabled=!ok.length;b2.onclick=()=>{form(ok.slice(-1),stamp+'_테스트1줄');msg('테스트 주문번호 '+ok[ok.length-1].no+' · 송장 '+ok[ok.length-1].t[0])};
+     const rest=chk.concat(none),b3=el('button',{type:'button',class:'btn ghost',text:'확인할 목록 받기 ('+rest.length+'줄)'});b3.disabled=!rest.length;
+     b3.onclick=()=>SHIP.downloadAoa([['이유','주문번호','주문옵션번호','결제일','상품명','옵션','수량','송장번호']].concat(rest.map(l=>[l.why,l.no,l.op,l.pay,l.nm,l.on,l.q,l.t.join(', ')])),'확인','오늘의집_확인필요_'+stamp+'.xlsx',[18,13,14,12,40,26,6,28]);
+     box.append(el('div',{class:'ohsum'},[el('span',{class:'pill i',text:'송장 찾음 '+ok.length+'줄'}),el('span',{class:'pill wait',text:'확인 필요 '+chk.length+'줄'}),el('span',{class:'pill o',text:'송장 없음 '+none.length+'줄'}),el('span',{class:'sub',text:'직접배송 · 송장 빈칸 '+L.length+'줄 (주문 '+nos.length+'건)'})]),el('div',{class:'uploads'},[b1,b2,b3]));
+     if(rest.length)box.append(el('div',{class:'sub',text:'확인 필요: 반품·교환 신청이 있거나 한 상품에 송장이 여러 장인 주문이에요. 송장 없음: 아직 안 나갔거나, 그 기간 사방넷 주문 파일을 안 올린 주문이에요.'}),
+       el('div',{class:'tablewrap'},[el('table',{},[el('thead',{},[el('tr',{},['이유','주문번호','결제일','상품','송장번호'].map(t=>el('th',{text:t})))]),el('tbody',{},none.concat(chk).slice(0,100).map(l=>el('tr',{},[el('td',{},[el('span',{class:'pill '+(l.t.length?'wait':'o'),text:l.why})]),el('td',{class:'code',text:l.no}),el('td',{class:'code',text:l.pay}),el('td',{},[el('div',{text:l.nm}),el('div',{class:'code',text:l.on+' × '+l.q})]),el('td',{class:'code',text:l.t.join(', ')||'—'})])))])]));
+     if(rest.length>100)box.append(el('div',{class:'sub',text:'화면에는 100줄까지만 보여요. 전체는 [확인할 목록 받기]로 받으세요.'}));
+     box.hidden=false}}
 
   // ===== 품절현황: 소싱팀이 등록·수정 (상품별 입고예정일·특이사항). CS는 송장 찍으면 입고예정을 바로 봄 =====
   let soldout={};const soOf=code=>soldout[code]||null;
