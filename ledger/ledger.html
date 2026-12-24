@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261224-1523"><title>재고 입출고 기록부</title><style>body{margin:0}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="ledger-build" content="20261224-1528"><title>재고 입출고 기록부</title><style>body{margin:0}
 
 /* Layout: two-pane work sheet. Left = add a record (search → fill → add). Right = the day's ledger with upload-file buttons. Stacks on phones. */
 :root{
@@ -521,8 +521,8 @@ body:not([data-view=flat]) td{padding:10px 8px}
     <table class="rptab"><tbody id="rpBody"></tbody></table>
   </section>
   <section class="card v v-oos v-ship" id="ohCard" hidden aria-labelledby="ohH">
-    <h2 id="ohH">오늘의집 송장 넣기 <span class="sub">예약출고(업체직접배송) 건</span></h2>
-    <p class="sub">오늘의집 <b>주문배송 내역</b> 엑셀을 올리면, 송장번호가 비어 있는 직접배송 주문에 CJ 송장을 찾아 <b>오늘의집 송장 일괄 업로드 양식</b>으로 받아요. 엑셀의 이름·연락처·주소는 읽지 않고, 파일과 비밀번호는 저장하지 않아요.</p>
+    <h2 id="ohH">오늘의집 예약출고 건 일괄 처리</h2>
+    <p class="sub">오늘의집 <b>주문배송 내역</b> 엑셀을 올리면, 송장번호가 비어 있는 예약출고(업체직접배송) 주문의 CJ 송장을 찾아 <b>오늘의집 송장 일괄 업로드 양식</b>을 만들어줘요. 그 양식을 오늘의집에 올리면 돼요. 엑셀의 이름·연락처·주소는 읽지 않고, 파일과 비밀번호는 저장하지 않아요.</p>
     <div class="uploads"><label for="ohPw" class="ohpw">파일 비밀번호<input id="ohPw" type="password" autocomplete="off" placeholder="있을 때만"></label>
       <label class="btn" for="ohFile">오늘의집 엑셀 고르기</label><input id="ohFile" type="file" accept=".xlsx,.xls" hidden><span class="msg" id="ohMsg" role="status"></span></div>
     <div id="ohRes" hidden></div>
@@ -2794,7 +2794,7 @@ const SLACK = (() => {
        l.t=T.map(x=>x[0]);
        if(!all.length)return none.push(Object.assign(l,{why:'송장 없음'}));if(cm)return chk.push(Object.assign(l,{why:(cm.k||'클레임')+(cm.st?' · '+cm.st:'')}));
        if(T.length>1)return chk.push(Object.assign(l,{why:'송장 '+T.length+'장'}));if(!/^6\d{11}$/.test(T[0][0]))return chk.push(Object.assign(l,{why:'CJ 번호가 아닐 수 있음'}));ok.push(l)});
-     msg('');const stamp=today().replace(/-/g,'');
+     msg(none.length===L.length?'송장을 하나도 못 찾았어요. 이 기간의 사방넷 오늘의집 주문 파일을 [파일 올리기]에 한 번 올린 뒤 다시 해주세요.':'',none.length===L.length);const stamp=today().replace(/-/g,'');
      const form=(R,nm)=>SHIP.downloadAoa(TPL.concat(R.map(l=>[l.op,OH_CJ,l.t[0]])),'시트1','오늘의집_송장업로드_'+nm+'.xlsx',[24,14,20]);
      const b1=el('button',{type:'button',class:'btn',text:'업로드 양식 받기 ('+ok.length+'줄)'});b1.disabled=!ok.length;b1.onclick=()=>{form(ok,stamp+'_'+ok.length+'줄');msg('받았어요. 오늘의집에 그대로 올리면 돼요.')};
      const b2=el('button',{type:'button',class:'btn ghost',text:'1줄만 받기 (테스트용)'});b2.disabled=!ok.length;b2.onclick=()=>{form(ok.slice(-1),stamp+'_테스트1줄');msg('테스트 주문번호 '+ok[ok.length-1].no+' · 송장 '+ok[ok.length-1].t[0])};
