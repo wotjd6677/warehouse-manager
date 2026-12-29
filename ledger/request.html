@@ -235,18 +235,37 @@ details.reqedit>summary{cursor:pointer;color:#1565c0;text-decoration:underline}
 details.reqedit.notrk>summary{color:#c62828;font-weight:700}
 tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
 
+/* ===== 디자인 정리 (기록부와 같은 모양) ===== */
+:root{--r:8px}
+:root:not([data-theme="dark"]){--bg:#F4F5F7;--line:#E3E6EA;--soft:#F6F7F9;--ink:#1B2430;--muted:#66717F}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161B;--line:#2C343E;--soft:#212831;--ink:#E6EBF0;--muted:#97A3B0}}
+.wrap{max-width:1440px}h1{font-size:18px}h2{font-size:16px}
+.code,.stat,td.num,.r-meta{font-family:var(--f-body);font-variant-numeric:tabular-nums}
+.card{border-radius:12px;padding:16px}
+input,select,textarea{background:var(--paper);border-color:color-mix(in srgb,var(--line) 70%,var(--muted));border-radius:var(--r)}
+.seg{background:color-mix(in srgb,var(--line) 60%,var(--soft));border:0;border-radius:9px;padding:3px;gap:2px}
+.seg button{background:none;border-radius:7px}
+.seg button[aria-pressed="true"]{background:var(--paper)!important;color:var(--ink)!important;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.16)}
+.btn{border-radius:var(--r);font-weight:600}.btn.ghost{background:var(--paper);border-color:color-mix(in srgb,var(--line) 70%,var(--muted))}
+.btn:disabled{opacity:1;background:var(--soft);color:color-mix(in srgb,var(--muted) 65%,var(--paper));border:1px solid var(--line)}
+.tablewrap{border:0;border-radius:0}
+th{background:var(--paper);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,var(--muted));font-weight:600}td{padding:10px 8px}
+.pill{font-weight:600;padding:2px 8px;border-radius:6px}
+.tabs button{font-size:15px;padding:10px 14px}.tabs button[aria-selected="true"]{border-bottom-width:3px}
+h1{display:inline}#homeBtn{margin-left:8px;font-size:12px;color:var(--muted);text-decoration:none}#homeBtn:hover{color:var(--accent);text-decoration:underline}
+#pNew{max-width:900px}
 </style></head><body><div class="wrap">
   <header>
     <div>
-      <h1>출고 요청</h1>
+      <h1>출고 요청</h1> <a id="homeBtn" href="../">← 첫 화면</a>
       <div class="sub">본사·마케팅에서 물류팀에 택배·퀵·대량 출고를 요청하고, 송장번호와 발송 정보를 확인합니다.</div>
     </div>
     <div class="prodbox">
       <label for="dept" style="flex-direction:row;align-items:center;gap:6px"><span class="rq">요청 부서 · 이름</span>
         <select id="dept" style="width:auto"><option value="">— 선택 —</option><option>MD파트</option><option>소싱파트</option><option>대표</option><option>물류팀장</option><option>디자인파트</option><option>샘플파트</option><option value="__">직접 입력</option></select></label>
       <input id="deptOther" type="text" placeholder="부서명" style="width:110px" hidden aria-label="부서명 직접 입력">
-      <button type="button" class="row-del" id="logout" hidden style="margin-left:6px">로그아웃</button>
-      <input id="who" type="text" autocomplete="name" placeholder="이름" style="width:110px" aria-label="요청자 이름" title="책임 확인을 위해 요청자 이름은 꼭 적어주세요">
+      
+      <input id="who" type="text" autocomplete="name" placeholder="이름" style="width:110px" aria-label="요청자 이름" title="책임 확인을 위해 요청자 이름은 꼭 적어주세요"><button type="button" class="row-del" id="logout" hidden style="margin-left:6px">로그아웃</button>
     </div>
   </header>
   <div id="banner" class="banner" hidden></div>
@@ -306,7 +325,7 @@ tr.rpday td{background:#eef2f7;font-weight:600;font-size:13px;padding:5px 8px}
 
   <!-- 엑셀로 여러 건 -->
   <section class="card" id="pXls" hidden>
-    <p class="sub">공동구매 샘플 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 외부 공동구매 발주서(고유번호·수령인·옵션코드), 롯데마트 발주의뢰서(PDF)를 그대로 올리면 받는 사람별로 요청이 만들어집니다. 사방넷 상품은 옵션별칭·모델명으로 자동 연결되고, 고른 연결은 다음부터 자동으로 채워집니다.</p>
+    <p class="sub">공동구매 샘플 양식, 물류 엑셀 출고 양식, 케리프 폐쇄몰 양식, 케리프 공구 양식, 외부 공동구매 발주서(고유번호·수령인·주문옵션), 롯데마트 발주의뢰서(PDF)를 그대로 올리면 받는 사람별로 요청이 만들어집니다. 사방넷 상품은 옵션별칭·모델명으로 자동 연결되고, 고른 연결은 다음부터 자동으로 채워집니다.</p>
     <div class="uploads"><label class="btn ghost" for="xFile">엑셀·PDF 파일 고르기</label><input id="xFile" type="file" accept=".xlsx,.xls,.pdf" hidden><span class="msg" id="xMsg"></span></div>
     <div id="xBox" hidden>
       <div class="form">
@@ -446,7 +465,7 @@ const SHIP = (() => {
         return { fmt: 'orderSheet', label: '케리프 공구 양식', dest: 'customer', purpose: '케리프 공동구매', head: aoa[hi].map(x => String(x ?? '')), ships: [...map.values()] };
       }
       // 외부 공동구매 발주서 (NO·고유번호·…·수령인·상품명·주문옵션·수량·택배사·송장번호·배송유의사항·옵션코드) — 레일로 모듈선반 등
-      if (ix('고유번호') >= 0 && ix('수령인') >= 0 && ix('옵션코드') >= 0) {
+      if (ix('고유번호') >= 0 && ix('수령인') >= 0 && (ix('옵션코드') >= 0 || ix('주문옵션') >= 0)) {  // 옵션코드 칸이 없는 파일도 있음 → 옵션 이름으로 연결
         const c = { uid: ix('고유번호'), orderer: ix('주문자'), name: ix('수령인'), p1: ix('수령인휴대폰'), zip: H.findIndex(h => h.startsWith('배송지우편번호')), addr: H.findIndex(h => h.startsWith('배송지주소')), pname: ix('상품명'), opt: ix('주문옵션'), qty: ix('수량'), msg: ix('배송유의사항'), ocode: ix('옵션코드') };
         const map = new Map();
         for (let ri = hi + 1; ri < aoa.length; ri++) { const r = aoa[ri];
@@ -733,7 +752,9 @@ function startReqApp(){
   const label=p=>p.alias||((p.name||'')+(p.option&&p.option!=='단품'?' · '+p.option:''));
 
   // ---------- 상품 ----------
-  let products=[], byCode=new Map(), match=null, codeByLoc=new Map(), setByLoc=new Map();
+  let products=[], byCode=new Map(), match=null, codeByLoc=new Map(), setByLoc=new Map(), locByTok=new Map();
+  // 옵션 이름 속 모델명 (YS-SET8, YS-BR40, YS-A01 …)
+  const podTok=t=>{const m=[...String(t||'').toUpperCase().matchAll(/YS\s*-?\s*([A-Z]+)\s*-?\s*(\d+)/g)];return m.length===1?m[0][1]+(+m[0][2]):''};
   function setProducts(j){
     const all=j.rows.map(r=>({code:r[0],barcode:r[1],name:r[2],option:r[3],alias:r[4],loc:r[5],abbr:String(r[7]||'').trim(),optgb:String(r[8]||''),link:String(r[9]||'').trim(),mgmt:String(r[10]||'')}));
     products=all.filter(o=>(o.optgb===''||o.optgb==='3')&&!o.link&&o.mgmt!=='N'&&o.abbr!=='대신');  // 3PL 상품도 하이마트·롯데 대량 출고가 있어 검색돼요 (재고 차감은 기록부에서 안 해요)
@@ -742,6 +763,7 @@ function startReqApp(){
     // 옵션코드(사방넷 로케이션 칸 MJ…) → 상품 / 세트면 구성품 목록
     codeByLoc=new Map();setByLoc=new Map();products.forEach(p=>{const k=String(p.loc||'').trim();if(k&&!codeByLoc.has(k))codeByLoc.set(k,p.code)});
     all.forEach(o=>{const k=String(o.loc||'').trim();if(!k||!o.link||codeByLoc.has(k)||setByLoc.has(k))return;const ps=o.link.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const [c,n]=x.split(':');return{code:c.trim(),n:Math.max(1,parseInt(n,10)||1)}});if(ps.length&&ps.every(x=>byCode.has(x.code)))setByLoc.set(k,ps)});
+    locByTok=new Map();const dup=new Set();all.forEach(o=>{const k=String(o.loc||'').trim(),t=podTok(o.alias);if(!t||!(codeByLoc.has(k)||setByLoc.has(k)))return;if(locByTok.has(t)&&locByTok.get(t)!==k)dup.add(t);locByTok.set(t,k)});dup.forEach(t=>locByTok.delete(t));
   }
   const EMBED=JSON.parse($('prod').textContent); setProducts(EMBED);
   get(ref(fdb,ROOT+'/productsMeta')).then(m=>{const meta=m.val();if(meta&&meta.updatedAt>(EMBED.updatedAt||0))return get(ref(fdb,ROOT+'/products')).then(p=>{const j=p.val();if(j&&j.rows&&j.rows.length&&j.rows[0].length>=11)setProducts(j)})}).catch(()=>{});
@@ -857,6 +879,7 @@ function startReqApp(){
     // 이미 요청됐는지: 요청이 남아 있을 때만 (취소한 요청은 다시 올릴 수 있게)
     const isDup=async src=>{const d=await get(ref(fdb,ROOT+'/reqSrc/'+SHIP.fbKey(src)));if(!d.exists())return false;try{const st=await get(ref(fdb,ROOT+'/requests/'+d.val()+'/status'));return st.val()!=='cancel'}catch(e){return true}};
     if(r.fmt==='pod'){
+      r.ships.forEach(s=>s.items.forEach(it=>{if(it.raw.ocode)return;const k=locByTok.get(podTok(it.ext));if(!k)return;const uid=it.src.split(':')[1];it.raw.ocode=k;it.src='pod:'+uid+':'+k}));  // 옵션코드가 없으면 이름으로 찾아 채움 (중복 확인 기준도 같아짐)
       await Promise.all(r.ships.flatMap(s=>s.items.map(async it=>{try{it.dup=await isDup(it.src)}catch(e){}})));
       r.ships.forEach(s=>{const d=s.items.filter(i=>i.dup).length;if(d===s.items.length)s.dup=true;else if(d){s.items=s.items.filter(i=>!i.dup);s.cut=d;s.extNo=[...new Set(s.items.map(i=>i.src.split(':')[1]))].join(', ')}
         s.items=s.items.flatMap(it=>{const oc=it.raw.ocode,ps=!codeByLoc.has(oc)&&setByLoc.get(oc);if(!ps)return[it];const nm=(/YS-SET\d+/i.exec(it.ext)||[it.ext])[0];
@@ -970,5 +993,5 @@ function startReqApp(){
    try{await signInWithEmailAndPassword(auth,em,$('lgPw').value);$('lgPw').value='';m.textContent=''}catch(e){m.className='msg err';m.textContent=/too-many/.test(e.code||'')?'여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해주세요.':'비밀번호가 맞지 않아요.'}};
  $('lgBtn').onclick=go;$('lgPw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)go()});
  $('logout').onclick=()=>{signOut(auth).then(()=>location.reload())};}
-</script><style>@media print{#homeBtn{display:none!important}}</style><a id="homeBtn" href="../" title="프로그램 선택 화면으로" style="position:fixed;left:12px;bottom:12px;z-index:99999;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:#111214;color:#fff;font:600 14px/1 Pretendard,'Malgun Gothic',sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.85">← 첫 화면</a>
+</script><style>@media print{#homeBtn{display:none!important}}</style>
 </body></html>
